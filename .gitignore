@@ -1,5 +1,6 @@
 *.o
 *_debug.elf
+ForceUnlockV3.elf
 src/font_*.c
 src/sio2man_irx.c
 src/padman_irx.c

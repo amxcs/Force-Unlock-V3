@@ -13,8 +13,8 @@ A permanent MechaCon NVM patch and GUI installer for the PlayStation 2 that unlo
 
 Unlocks direct playback and booting from the **stock PS2 Browser**:
 
-- **PS1 / PS2 CD** (USA / EU)
-- **PS2 DVD-R** (USA / EU, **non-master-patched**)
+- **PS1 / PS2 CD** (USA / EU / JP)
+- **PS2 DVD-R** (USA / EU / JP, **non-master-patched**)
 - **DVD-Video** (including **FreeDVDBoot** discs)
 - **Audio CDs**
 
@@ -25,7 +25,7 @@ Unlocks direct playback and booting from the **stock PS2 Browser**:
 
 ## Installation (2-Step Process)
 
-1. Copy `ForceUnlockV3.elf` to the root of a **FAT32 USB drive** and launch it on your PS2 (e.g., via wLaunchELF).
+1. Download `ForceUnlockV3.elf` from [Releases](https://github.com/amxcs/Force-Unlock-V3/releases), copy it to the root of a **FAT32 USB drive**, and launch it on your PS2 (e.g., via wLaunchELF).
 2. **Step 1 — `1. Full NVM Backup + Unlock`:**
    - Creates a verified `nvm_backup_original.bin` on USB and unlocks `WriteNVM`.
    - When finished, **unplug AC power** (full cold reboot).

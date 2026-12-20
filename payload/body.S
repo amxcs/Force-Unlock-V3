@@ -1,7 +1,9 @@
-/* Force Unlock V3 -- MechaCon 6.10 patch container body (172/184 B, +12 B free):
- *   +0x00 ( 4 B): table[0] -> svc_stub (for svc #0 at 0x0000BAA2)
- *   +0x04 (32 B): svc_stub (ARM) -- PS1/PS2 CD classifier via [sp+4] (LBA 0 buffer)
- *   +0x24 (136 B): sender_entry (Thumb) -- S41 handler
+/* Force Unlock V3 -- MechaCon 6.10 patch container body (184/184 B exact, LID_GUARD kept):
+ *   +0x00 (  4 B): table[0] -> svc_stub (for svc #0 at 0x0000BAA2)
+ *   +0x04 ( 48 B): svc_stub (ARM, 0 literals) -- sets CD buffer byte offset = 0x24
+ *                  (raw+0x24 = user+0x0C in LBA 4), reads 2 bytes from 0x03600034/35
+ *                  and checks for "ce" from "Licensed  by" (PS1 -> r0=1, PS2 CD -> r0=0).
+ *   +0x34 (132 B): sender_entry (Thumb) -- S41 handler
  *                  (LID_GUARD + BUSY clear + PACE=2 + Task-3 r4 Reset detection +
  *                  32-B ReadKey RAM latch copy; stock ROM S41 streams B2..B9).
  */
@@ -18,20 +20,24 @@
 body_start:
     .word svc_stub              /* +0x00: table[0] for ROM SVC dispatcher (0x369B4) */
 
-/* ---------------- PS1 / PS2 CD classifier (ARM, SVC mode, 32 B) ---------------- */
+/* ---------------- PS1 / PS2 CD classifier via LBA 4 raw+0x24 (ARM, 48 B) ---------------- */
 .arm
 .global svc_stub
 svc_stub:
-    ldr   r1, [sp, #4]          /* caller saved r1 = sp_caller + 4 (LBA 0 buffer) */
-    ldr   r0, [r1]              /* first 4 bytes of LBA 0 (PS1=0, PS2 CD!=0) */
-    cmp   r0, #0
-    movne r0, #0                /* PS2 CD -> r7 = 0 (PS1 keeps r7 = 1) */
+    mov   r1, #0x03600000       /* CD DSP MMIO base (valid ARM immediate, 0 literals) */
+    mov   r0, #0x24             /* raw+0x24 = user+0x0C ("ce" of "Licensed  by" in LBA 4) */
+    strb  r0, [r1, #0x89]       /* set CD buffer byte offset = 0x0024 ([+8] is already 0) */
+    ldrb  r2, [r1, #0x34]       /* raw+0x25 = 'e' (0x65) */
+    ldrb  r0, [r1, #0x35]       /* raw+0x24 = 'c' (0x63) */
+    cmp   r0, #0x63             /* 'c' */
+    cmpeq r2, #0x65             /* 'e' */
+    movne r0, #0                /* != "ce" => PS2 CD -> r7 = 0 (PS1 keeps r7 = 1) */
     strne r0, [sp, #28]         /* update saved r7 on SVC stack */
     add   lr, lr, #0x8A         /* 0x0000BAA4 + 0x8A = 0x0000BB2E (Thumb epilogue) */
-    pop   {r0-r12}              /* restore registers (matches 0x000369A8) */
+    pop   {r0-r12}              /* restore registers */
     movs  pc, lr                /* return to Thumb mode at 0x0000BB2E */
 
-/* ---------------- Force Unlock V3 S41 sender (Thumb, 136 B) ---------------- */
+/* ---------------- Force Unlock V3 S41 sender (Thumb, 132 B, LID_GUARD kept) ---------------- */
 .thumb
 .thumb_func
 .global sender_entry
@@ -58,11 +64,10 @@ is_init:
     cmp   r4, #2
     bne   refuse
 
-    /* Configure stock S41 to stream 8 x 16 B from 0x02001670 + 0x20 = 0x02001690 (B2..B9) */
-    movs  r2, #8
-    strb  r2, [r3, #3]          /* blocks = 8 */
-    lsls  r2, #2                /* r2 = 0x20 */
-    strb  r2, [r3, #2]          /* offset = 0x20 */
+    /* Configure stock S41: offset=0x20 ([+2]), blocks=8 ([+3]) => 0x0820 */
+    movs  r2, #0x82
+    lsls  r2, #4
+    strh  r2, [r3, #2]
 
     ldr   r0, =FIFO_CTL
     ldr   r3, [r3, #8]          /* r3 = 0x02001670 (stored by ROM S40 at [S41_CMD+8]) */
@@ -111,8 +116,7 @@ is_init:
     str   r1, [r0, r2]
     bne   .Llatch
 done:
-    movs  r0, #1
-    bx    lr
+    bx    lr                    /* ROM 0x13650 ignores r0 after S41 */
 
     .balign 4
 frame_ret_lit:
