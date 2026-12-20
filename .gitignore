@@ -1,0 +1,15 @@
+*.o
+*_debug.elf
+src/font_*.c
+src/sio2man_irx.c
+src/padman_irx.c
+src/iomanX_irx.c
+src/fileXio_irx.c
+src/usbd_irx.c
+src/usbhdfsd_irx.c
+iop/obj/
+iop/irx/
+__pycache__/
+*.pyc
+log/
+nvm_backup_*.bin

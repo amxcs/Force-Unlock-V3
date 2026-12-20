@@ -1,0 +1,580 @@
+#include "mecha_ops.h"
+#include "protocol.h"
+#include "install_blobs.h"
+
+#include <errno.h>
+#include <fcntl.h>
+#include <kernel.h>
+#include <sifrpc.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+
+#define TICKS_MS 147456u
+
+static SifRpcClientData_t g_proxy;
+static unsigned char g_rpcbuf[sizeof(fu3_rpc_t)] __attribute__((aligned(64)));
+static fu3_rpc_t g_reply;
+static char g_usb_root[16];
+static unsigned char g_nvm_before[1024];
+
+static unsigned g_elapsed, g_rem, g_last_tick;
+
+static unsigned ticks(void) {
+    unsigned v;
+    __asm__ volatile("mfc0 %0, $9" : "=r"(v));
+    return v;
+}
+
+static unsigned ms(void) {
+    unsigned v = ticks(), d = v - g_last_tick;
+    g_last_tick = v;
+    g_elapsed += d / TICKS_MS;
+    g_rem += d % TICKS_MS;
+    g_elapsed += g_rem / TICKS_MS;
+    g_rem %= TICKS_MS;
+    return g_elapsed;
+}
+
+static void pause_ms(unsigned n) {
+    unsigned t = ms();
+    while (ms() - t < n) {}
+}
+
+int mecha_rpc_init(void) {
+    int tries;
+    memset(&g_proxy, 0, sizeof(g_proxy));
+    for (tries = 0; tries < 200; tries++) {
+        if (SifBindRpc(&g_proxy, FU3_RPC, 0) >= 0 && g_proxy.server)
+            return 0;
+        pause_ms(20);
+    }
+    return -1;
+}
+
+static int rpc_call(unsigned op, const void *in, unsigned len, unsigned timeout) {
+    unsigned t = ms();
+    memset(&g_reply, 0, sizeof(g_reply));
+    g_reply.magic = FU3_MAGIC;
+    g_reply.length = (unsigned char)len;
+    if (len) memcpy(g_reply.in, in, len);
+    memcpy(g_rpcbuf, &g_reply, sizeof(g_reply));
+    if (SifCallRpc(&g_proxy, op, SIF_RPC_M_NOWAIT, g_rpcbuf, sizeof(g_reply),
+                   g_rpcbuf, sizeof(g_reply), NULL, NULL) < 0)
+        return 0;
+    while (SifCheckStatRpc(&g_proxy)) {
+        if (ms() - t > timeout) return 0;
+        pause_ms(1);
+    }
+    memcpy(&g_reply, (void *)UNCACHED_SEG(g_rpcbuf), sizeof(g_reply));
+    return g_reply.magic == FU3_MAGIC;
+}
+
+static int read_word(unsigned a, unsigned *v) {
+    unsigned char in[2] = { (unsigned char)(a >> 8), (unsigned char)a };
+    int tries;
+    for (tries = 0; tries < 20; tries++) {
+        if (!rpc_call(FU3_READ, in, 2, 3000) || g_reply.refused) return 0;
+        if (g_reply.result && g_reply.out[0] == 0) {
+            *v = ((unsigned)g_reply.out[1] << 8) | g_reply.out[2];
+            return 1;
+        }
+        if (g_reply.out[0] != 1) return 0;
+        pause_ms(10);
+    }
+    return 0;
+}
+
+static int write_word(unsigned a, unsigned value) {
+    unsigned char in[4] = {
+        (unsigned char)(a >> 8), (unsigned char)a,
+        (unsigned char)(value >> 8), (unsigned char)value
+    };
+    int tries;
+    for (tries = 0; tries < 200; tries++) {
+        if (!rpc_call(FU3_WRITE, in, 4, 3000) || g_reply.refused) return 0;
+        if (g_reply.result && g_reply.out[0] == 0) return 1;
+        if (g_reply.out[0] != 1) return 0;
+        pause_ms(1);
+    }
+    return 0;
+}
+
+static int read_image(unsigned char img[1024], mecha_progress_cb cb, int p0, int p1, const char *msg) {
+    unsigned i, v;
+    for (i = 0; i < 512u; i++) {
+        if (!read_word(i, &v)) return 0;
+        img[2u * i] = (unsigned char)v;
+        img[2u * i + 1u] = (unsigned char)(v >> 8);
+        if (cb && ((i & 31u) == 0u || i == 511u)) {
+            int pct = p0 + (int)((i * (unsigned)(p1 - p0)) / 511u);
+            cb(pct, msg);
+        }
+    }
+    return 1;
+}
+
+static int read_block16(unsigned first_word, unsigned char out[16]) {
+    unsigned i, v;
+    for (i = 0; i < 8u; i++) {
+        if (!read_word(first_word + i, &v)) return 0;
+        out[2u * i] = (unsigned char)v;
+        out[2u * i + 1u] = (unsigned char)(v >> 8);
+    }
+    return 1;
+}
+
+static int cfg_open(unsigned mode, unsigned sel, unsigned blocks) {
+    unsigned char in[3] = { (unsigned char)mode, (unsigned char)sel, (unsigned char)blocks };
+    return rpc_call(FU3_CONFIG_OPEN, in, 3, 5000) && !g_reply.refused &&
+           g_reply.result && g_reply.out[0] == 0;
+}
+
+static int cfg_read(unsigned char out[16]) {
+    if (!rpc_call(FU3_CONFIG_READ, NULL, 0, 5000) || g_reply.refused || !g_reply.result)
+        return 0;
+    memcpy(out, g_reply.out, 16);
+    return 1;
+}
+
+static int cfg_write(const unsigned char blk[16]) {
+    return rpc_call(FU3_CONFIG_WRITE, blk, 16, 5000) && !g_reply.refused &&
+           g_reply.result && g_reply.out[0] == 0;
+}
+
+static int cfg_close(void) {
+    int i;
+    for (i = 0; i < 200; i++) {
+        if (!rpc_call(FU3_CONFIG_CLOSE, NULL, 0, 5000)) return 0;
+        if (g_reply.refused) return 0;
+        if (g_reply.result && g_reply.out[0] == 0) return 1;
+        if (!g_reply.result) return 0;
+        pause_ms(1);
+    }
+    return 0;
+}
+
+static int frame_sum_ok(const unsigned char b[16]) {
+    unsigned i, s = 0;
+    for (i = 0; i < 15u; i++) s += b[i];
+    return (s & 0xFFu) == b[15];
+}
+
+static int probe_usb_root(char *out_root, unsigned sz) {
+    static const char *roots[2] = { "mass:/", "mass0:/" };
+    char path[64];
+    int i, fd;
+    for (i = 0; i < 2; i++) {
+        snprintf(path, sizeof(path), "%smecha_ok.tmp", roots[i]);
+        fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+        if (fd >= 0) {
+            close(fd);
+            remove(path);
+            snprintf(out_root, sz, "%s", roots[i]);
+            return 1;
+        }
+    }
+    out_root[0] = '\0';
+    return 0;
+}
+
+static int load_backup_file(const char *root, const char *name, unsigned char img[1024]) {
+    char path[96];
+    unsigned char extra;
+    unsigned got = 0;
+    int fd, n;
+    snprintf(path, sizeof(path), "%s%s", root, name);
+    fd = open(path, O_RDONLY);
+    if (fd < 0) return 0;
+    while (got < 1024u) {
+        n = read(fd, img + got, (int)(1024u - got));
+        if (n <= 0) break;
+        got += (unsigned)n;
+    }
+    n = read(fd, &extra, 1);
+    close(fd);
+    return got == 1024u && n == 0;
+}
+
+static int write_backup_file(const char *root, const char *name, const unsigned char img[1024]) {
+    static unsigned char rb[1024];
+    char path[96];
+    int fd, done = 0, n;
+    snprintf(path, sizeof(path), "%s%s", root, name);
+    fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    if (fd < 0) return 0;
+    while (done < 1024) {
+        n = write(fd, img + done, 1024 - done);
+        if (n <= 0) break;
+        done += n;
+    }
+    if (close(fd) < 0 || done != 1024) return 0;
+    if (!load_backup_file(root, name, rb)) return 0;
+    return memcmp(rb, img, 1024) == 0;
+}
+
+static int find_restore_backup(const char *root, char *found_name, unsigned sz) {
+    static unsigned char tmp[1024];
+    static const char *prefixes[2] = {
+        "nvm_backup_%03u.bin",
+                        "nvm_backup_v3_%03u.bin"
+    };
+    char cand[64];
+    unsigned p, n;
+
+    if (load_backup_file(root, "nvm_backup_original.bin", tmp)) {
+        snprintf(found_name, sz, "nvm_backup_original.bin");
+        return 1;
+    }
+    for (p = 0; p < 2u; p++) {
+        for (n = 0; n < 100u; n++) {
+            snprintf(cand, sizeof(cand), prefixes[p], n);
+            if (load_backup_file(root, cand, tmp)) {
+                snprintf(found_name, sz, "%s", cand);
+                return 1;
+            }
+        }
+    }
+    found_name[0] = '\0';
+    return 0;
+}
+
+void mecha_refresh_status(mecha_status_t *st) {
+    unsigned char a = 0x00, b = 0xFD;
+    unsigned char blk400[16], blk328[16];
+    memset(st, 0, sizeof(*st));
+
+    /* 1. MechaCon version & build date */
+    if (rpc_call(FU3_SCMD, &a, 1, 3000) && g_reply.result) {
+        st->rpc_ok = 1;
+        st->ver_hi = g_reply.out[1];
+        st->ver_lo = g_reply.out[2];
+        if (rpc_call(FU3_SCMD, &b, 1, 3000) && g_reply.result && g_reply.out[0] == 0) {
+            snprintf(st->date_str, sizeof(st->date_str), "20%02x-%02x-%02x %02x:%02x",
+                     g_reply.out[1], g_reply.out[2], g_reply.out[3],
+                     g_reply.out[4], g_reply.out[5]);
+            if (st->ver_hi == 6 && (st->ver_lo & 0xFEu) == 10u &&
+                memcmp(g_reply.out + 1, "\x06\x03\x29\x06\x48", 5) == 0) {
+                st->supported = 1;
+            }
+        }
+    }
+
+    /* 2. USB & Backup presence */
+    st->usb_ok = probe_usb_root(st->usb_root, sizeof(st->usb_root));
+    if (st->usb_ok) {
+        snprintf(g_usb_root, sizeof(g_usb_root), "%s", st->usb_root);
+        st->has_backup = find_restore_backup(st->usb_root, st->backup_name, sizeof(st->backup_name));
+    }
+
+    /* 3. Current NVM state */
+    if (st->rpc_ok && read_block16(400u, blk400) && read_block16(328u, blk328)) {
+        if (memcmp(blk400, install_container, 16) == 0 &&
+            memcmp(blk328, install_latch328, 16) == 0) {
+            st->state = MC_STATE_INSTALLED;
+        } else if (memcmp(blk400, unlock610_blob, 16) == 0) {
+            st->state = MC_STATE_UNLOCKED;
+        } else {
+            st->state = MC_STATE_STOCK;
+        }
+    }
+}
+
+static int ensure_backup_saved(const char *root, mecha_progress_cb cb,
+                               char *saved_name, unsigned sz) {
+    static unsigned char check[1024], existing[1024];
+    char cand[64];
+    unsigned n;
+
+    if (!read_image(g_nvm_before, cb, 5, 25, "Reading full NVM (pass 1/2)..."))
+        return 0;
+    if (!read_image(check, cb, 25, 45, "Verifying NVM stability (pass 2/2)..."))
+        return 0;
+    if (memcmp(g_nvm_before, check, 1024) != 0)
+        return 0;
+
+    if (cb) cb(50, "Writing verified 1024-byte backup to USB...");
+
+    /* Never overwrite nvm_backup_original.bin once created! */
+    if (!load_backup_file(root, "nvm_backup_original.bin", existing)) {
+        if (!write_backup_file(root, "nvm_backup_original.bin", g_nvm_before))
+            return 0;
+        snprintf(saved_name, sz, "nvm_backup_original.bin");
+        return 1;
+    }
+
+    /* Also save an indexed backup if current NVM differs from existing ones */
+    for (n = 0; n < 100u; n++) {
+        snprintf(cand, sizeof(cand), "nvm_backup_%03u.bin", n);
+        if (load_backup_file(root, cand, existing)) {
+            if (memcmp(existing, g_nvm_before, 1024) == 0) {
+                snprintf(saved_name, sz, "%s", cand);
+                return 1;
+            }
+            continue;
+        }
+        if (!write_backup_file(root, cand, g_nvm_before))
+            return 0;
+        snprintf(saved_name, sz, "%s", cand);
+        return 1;
+    }
+    return 0;
+}
+
+static int write_region(unsigned first, unsigned words, const unsigned char *img, unsigned off,
+                        mecha_progress_cb cb, int p0, int p1, const char *msg) {
+    unsigned i;
+    for (i = 0; i < words; i++) {
+        unsigned addr = first + i;
+        unsigned want = img[2u * (off + i)] | ((unsigned)img[2u * (off + i) + 1u] << 8);
+        unsigned have = 0;
+        if (!read_word(addr, &have)) return 0;
+        if (have != want) {
+            if (!write_word(addr, want)) return 0;
+            if (!read_word(addr, &have) || have != want) return 0;
+        }
+        if (cb && ((i & 7u) == 0u || i == words - 1u)) {
+            int pct = p0 + (int)((i * (unsigned)(p1 - p0)) / (words > 1u ? words - 1u : 1u));
+            cb(pct, msg);
+        }
+    }
+    return 1;
+}
+
+static int verify_region(unsigned first, unsigned words, const unsigned char *img, unsigned off) {
+    unsigned i, v;
+    for (i = 0; i < words; i++) {
+        unsigned want = img[2u * (off + i)] | ((unsigned)img[2u * (off + i) + 1u] << 8);
+        if (!read_word(first + i, &v) || v != want) return 0;
+    }
+    return 1;
+}
+
+static void restore_audit(void) {
+    static const unsigned regions[4][2] = { {400u, 112u}, {328u, 16u}, {360u, 40u}, {256u, 24u} };
+    unsigned r, i;
+    for (r = 0; r < 4u; r++) {
+        for (i = 0; i < regions[r][1]; i++) {
+            unsigned addr = regions[r][0] + i;
+            unsigned want = g_nvm_before[2u * addr] | ((unsigned)g_nvm_before[2u * addr + 1u] << 8);
+            unsigned have = 0;
+            if (read_word(addr, &have) && have != want)
+                write_word(addr, want);
+        }
+    }
+}
+
+int mecha_step1_backup_unlock(const mecha_status_t *st, mecha_progress_cb cb,
+                              char *l1, unsigned l1_sz, char *l2, unsigned l2_sz) {
+    static unsigned char cfg[INSTALL_UNLOCK_CONFIG_BLOCKS * 16u];
+    static unsigned char cfgback[INSTALL_UNLOCK_CONFIG_BLOCKS * 16u];
+    static unsigned char back[sizeof(unlock610_blob)];
+    char bname[64];
+    unsigned k, w;
+
+    if (!st->supported) {
+        snprintf(l1, l1_sz, "Unsupported MechaCon (%02x.%02x).", st->ver_hi, st->ver_lo);
+        snprintf(l2, l2_sz, "Only MechaCon 6.10 (06.0b / 2006-03-29) is supported.");
+        return 0;
+    }
+    if (!st->usb_ok) {
+        snprintf(l1, l1_sz, "USB drive not detected.");
+        snprintf(l2, l2_sz, "Insert a FAT32 USB drive for mandatory NVM backup.");
+        return 0;
+    }
+    if (!ensure_backup_saved(st->usb_root, cb, bname, sizeof(bname))) {
+        snprintf(l1, l1_sz, "NVM Backup Gate FAILED (no writes performed).");
+        snprintf(l2, l2_sz, "Check USB space/connection and retry.");
+        return 0;
+    }
+
+    if (cb) cb(58, "Unlock Session 1/3: Reading config blocks 344..399...");
+    if (!cfg_open(0u, 1u, INSTALL_UNLOCK_CONFIG_BLOCKS)) {
+        snprintf(l1, l1_sz, "OpenConfig(read) failed.");
+        snprintf(l2, l2_sz, "Backup %s is safe. No NVM changes made.", bname);
+        return 0;
+    }
+    for (k = 0; k < INSTALL_UNLOCK_CONFIG_BLOCKS; k++) {
+        if (!cfg_read(cfg + 16u * k) || !frame_sum_ok(cfg + 16u * k)) {
+            cfg_close();
+            snprintf(l1, l1_sz, "ReadConfig checksum mismatch on block %u.", k);
+            snprintf(l2, l2_sz, "Stopped safely before any NVM write.");
+            return 0;
+        }
+    }
+    if (memcmp(cfg, g_nvm_before + 2u * 344u, sizeof(cfg)) != 0) {
+        cfg_close();
+        snprintf(l1, l1_sz, "Cross-check failed (0x41 != 0x0A on 344..399).");
+        snprintf(l2, l2_sz, "Stopped safely before any NVM write.");
+        return 0;
+    }
+    if (!cfg_close()) {
+        snprintf(l1, l1_sz, "CloseConfig(read) failed.");
+        snprintf(l2, l2_sz, "Stopped safely before any NVM write.");
+        return 0;
+    }
+
+    if (cb) cb(72, "Unlock Session 2/3: Writing WriteNVM unlock patch...");
+    if (!cfg_open(1u, 1u, INSTALL_UNLOCK_BLOCKS)) {
+        snprintf(l1, l1_sz, "OpenConfig(write 21) failed.");
+        snprintf(l2, l2_sz, "No NVM changes made.");
+        return 0;
+    }
+    for (k = 0; k < INSTALL_UNLOCK_CONFIG_BLOCKS; k++)
+        if (!cfg_write(cfg + 16u * k)) { snprintf(l1, l1_sz, "WriteConfig(cfg) failed."); snprintf(l2, l2_sz, "Aborted."); return 0; }
+    for (k = 0; k < INSTALL_UNLOCK_PATCH_BLOCKS; k++)
+        if (!cfg_write(unlock610_blob + 16u * k)) { snprintf(l1, l1_sz, "WriteConfig(patch610) failed."); snprintf(l2, l2_sz, "Aborted."); return 0; }
+    if (!cfg_close()) { snprintf(l1, l1_sz, "CloseConfig(session 2) failed."); snprintf(l2, l2_sz, "Aborted."); return 0; }
+
+    if (cb) cb(86, "Unlock Session 3/3: Restoring config words 344..399...");
+    if (!cfg_open(1u, 1u, INSTALL_UNLOCK_CONFIG_BLOCKS)) {
+        snprintf(l1, l1_sz, "OpenConfig(restore cfg) failed.");
+        snprintf(l2, l2_sz, "Aborted.");
+        return 0;
+    }
+    for (k = 0; k < INSTALL_UNLOCK_CONFIG_BLOCKS; k++)
+        if (!cfg_write(cfg + 16u * k)) { snprintf(l1, l1_sz, "WriteConfig(restore cfg) failed."); snprintf(l2, l2_sz, "Aborted."); return 0; }
+    if (!cfg_close()) { snprintf(l1, l1_sz, "CloseConfig(session 3) failed."); snprintf(l2, l2_sz, "Aborted."); return 0; }
+
+    if (cb) cb(94, "Verifying unlock patch & config readback...");
+    for (w = 0; w < (unsigned)sizeof(back) / 2u; w++) {
+        unsigned v;
+        if (!read_word(400u + w, &v)) {
+            snprintf(l1, l1_sz, "Readback failed at word %u.", 400u + w);
+            snprintf(l2, l2_sz, "Do NOT install; check backup %s.", bname);
+            return 0;
+        }
+        back[2u * w] = (unsigned char)v;
+        back[2u * w + 1u] = (unsigned char)(v >> 8);
+    }
+    for (k = 0; k < INSTALL_UNLOCK_CONFIG_BLOCKS; k++) {
+        if (!read_block16(344u + 8u * k, cfgback + 16u * k)) {
+            snprintf(l1, l1_sz, "Config readback failed at block %u.", k);
+            snprintf(l2, l2_sz, "Check backup %s.", bname);
+            return 0;
+        }
+    }
+    if (memcmp(back, unlock610_blob, sizeof(back)) != 0 || memcmp(cfgback, cfg, sizeof(cfg)) != 0) {
+        snprintf(l1, l1_sz, "Unlock verify mismatch!");
+        snprintf(l2, l2_sz, "Backup %s is safe on USB.", bname);
+        return 0;
+    }
+
+    if (cb) cb(100, "Backup & Unlock Complete!");
+    snprintf(l1, l1_sz, "Backup saved: %s (1024 B verified).", bname);
+    snprintf(l2, l2_sz, "NOW UNPLUG AC POWER (COLD reboot), then run Step 2!");
+    return 1;
+}
+
+int mecha_step2_install(const mecha_status_t *st, mecha_progress_cb cb,
+                        char *l1, unsigned l1_sz, char *l2, unsigned l2_sz) {
+    char bname[64];
+
+    if (!st->supported) {
+        snprintf(l1, l1_sz, "Unsupported MechaCon (%02x.%02x).", st->ver_hi, st->ver_lo);
+        snprintf(l2, l2_sz, "Only MechaCon 6.10 (06.0b / 2006-03-29) is supported.");
+        return 0;
+    }
+    if (!st->usb_ok) {
+        snprintf(l1, l1_sz, "USB drive not detected.");
+        snprintf(l2, l2_sz, "Insert USB with your NVM backup before installing.");
+        return 0;
+    }
+    if (!ensure_backup_saved(st->usb_root, cb, bname, sizeof(bname))) {
+        snprintf(l1, l1_sz, "NVM Backup Gate FAILED (no writes performed).");
+        snprintf(l2, l2_sz, "Check USB drive and retry.");
+        return 0;
+    }
+
+    if (!write_region(INSTALL_CONTAINER_FIRST, INSTALL_CONTAINER_WORDS, install_container, 0,
+                      cb, 52, 72, "Writing Force Unlock V3 container (400..511)...")) {
+        restore_audit();
+        snprintf(l1, l1_sz, "WriteNVM failed on 400..511 (WriteNVM locked?).");
+        snprintf(l2, l2_sz, "Run Step 1 (Backup + Unlock) + UNPLUG AC POWER first!");
+        return 0;
+    }
+    if (!write_region(INSTALL_LATCH328_FIRST, INSTALL_LATCH328_WORDS, install_latch328, 0,
+                      cb, 72, 78, "Writing 32-B ReadKey latch (328..343)...")) {
+        restore_audit();
+        snprintf(l1, l1_sz, "Write failed on 328..343 (rolled back).");
+        snprintf(l2, l2_sz, "Retry after COLD power cycle.");
+        return 0;
+    }
+    if (!write_region(INSTALL_WINDOW_A1_FIRST, INSTALL_WINDOW_A1_WORDS, install_window, 0,
+                      cb, 78, 86, "Writing window B2..B6 (360..399)...")) {
+        restore_audit();
+        snprintf(l1, l1_sz, "Write failed on 360..399 (rolled back).");
+        snprintf(l2, l2_sz, "Retry after COLD power cycle.");
+        return 0;
+    }
+    if (!write_region(INSTALL_WINDOW_B_FIRST, INSTALL_WINDOW_B_WORDS, install_window, 40u,
+                      cb, 86, 92, "Writing window B7..B9 (256..279)...")) {
+        restore_audit();
+        snprintf(l1, l1_sz, "Write failed on 256..279 (rolled back).");
+        snprintf(l2, l2_sz, "Retry after COLD power cycle.");
+        return 0;
+    }
+
+    if (cb) cb(95, "Verifying all 4 NVM regions (384 bytes)...");
+    if (!verify_region(INSTALL_CONTAINER_FIRST, INSTALL_CONTAINER_WORDS, install_container, 0) ||
+        !verify_region(INSTALL_LATCH328_FIRST, INSTALL_LATCH328_WORDS, install_latch328, 0) ||
+        !verify_region(INSTALL_WINDOW_A1_FIRST, INSTALL_WINDOW_A1_WORDS, install_window, 0) ||
+        !verify_region(INSTALL_WINDOW_B_FIRST, INSTALL_WINDOW_B_WORDS, install_window, 40u)) {
+        restore_audit();
+        snprintf(l1, l1_sz, "Final readback verification failed (rolled back).");
+        snprintf(l2, l2_sz, "Your backup %s is safe on USB.", bname);
+        return 0;
+    }
+
+    if (cb) cb(100, "Force Unlock V3 Installed & Verified!");
+    snprintf(l1, l1_sz, "All 4 NVM regions verified (384 B exact).");
+    snprintf(l2, l2_sz, "UNPLUG AC POWER (COLD reboot) to activate Force Unlock V3!");
+    return 1;
+}
+
+int mecha_step3_restore(const mecha_status_t *st, mecha_progress_cb cb,
+                        char *l1, unsigned l1_sz, char *l2, unsigned l2_sz) {
+    static unsigned char img[1024];
+    char bname[64];
+
+    if (!st->supported) {
+        snprintf(l1, l1_sz, "Unsupported MechaCon (%02x.%02x).", st->ver_hi, st->ver_lo);
+        snprintf(l2, l2_sz, "Only MechaCon 6.10 (06.0b / 2006-03-29) is supported.");
+        return 0;
+    }
+    if (!st->usb_ok || !find_restore_backup(st->usb_root, bname, sizeof(bname))) {
+        snprintf(l1, l1_sz, "No NVM backup file found on USB.");
+        snprintf(l2, l2_sz, "Place nvm_backup_original.bin (1024 B) on USB root.");
+        return 0;
+    }
+    if (cb) cb(10, "Loading original NVM backup from USB...");
+    if (!load_backup_file(st->usb_root, bname, img)) {
+        snprintf(l1, l1_sz, "Failed to read %s (must be 1024 B).", bname);
+        snprintf(l2, l2_sz, "Check USB drive and retry.");
+        return 0;
+    }
+
+    if (!write_region(400u, 112u, img, 400u, cb, 15, 55, "Restoring container words 400..511...")) {
+        snprintf(l1, l1_sz, "WriteNVM failed on 400..511 (WriteNVM locked?).");
+        snprintf(l2, l2_sz, "Run Step 1 (Unlock) + UNPLUG AC POWER first, then Restore!");
+        return 0;
+    }
+    if (!write_region(256u, 144u, img, 256u, cb, 55, 92, "Restoring OSD & config words 256..399...")) {
+        snprintf(l1, l1_sz, "Restore write failed on 256..399.");
+        snprintf(l2, l2_sz, "Retry after COLD power cycle.");
+        return 0;
+    }
+
+    if (cb) cb(96, "Verifying restored NVM words 256..511...");
+    if (!verify_region(400u, 112u, img, 400u) ||
+        !verify_region(256u, 144u, img, 256u)) {
+        snprintf(l1, l1_sz, "Restore verification mismatch!");
+        snprintf(l2, l2_sz, "Retry Restore before powering off.");
+        return 0;
+    }
+
+    if (cb) cb(100, "Original NVM Restored!");
+    snprintf(l1, l1_sz, "Restored words 256..511 from %s (100%% exact).", bname);
+    snprintf(l2, l2_sz, "UNPLUG AC POWER (COLD reboot) to return to original NVM!");
+    return 1;
+}
