@@ -1,5 +1,7 @@
 # Force Unlock V3
 
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-amxcs-ff5e5b?logo=kofi&logoColor=white)](https://ko-fi.com/amxcs)
+
 A permanent MechaCon NVM patch and GUI installer for the PlayStation 2 that unlocks booting burned discs directly from the **stock PS2 Browser**, with **no external loader** required.
 
 ## Compatibility
@@ -54,3 +56,8 @@ make -C src
 
 ## Disclaimer
 Modifying MechaCon NVM carries inherent risk. Always keep a safe copy of your `nvm_backup_original.bin` off the console before proceeding. Use at your own risk.
+
+## Support
+
+If Force Unlock V3 was useful to you, you can
+[buy me a coffee](https://ko-fi.com/amxcs).
