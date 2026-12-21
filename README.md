@@ -45,7 +45,7 @@ Unlocks direct playback and booting from the **stock PS2 Browser**:
 
 ## Known Limitations
 - If **Skip Logo** is toggled **OFF**, the **PlayStation 2** boot logo on burned PS2 discs may appear scrambled due to retail CDVD key register hardware restrictions (games still load normally). Leaving **Skip Logo: ON** (default) avoids this completely.
-- **Factory Sony NVM patches:** Dragon MechaCon hardware provides only 4 ROM patch slots, all of which are used by Force Unlock V3. On revisions that ship with factory Sony ROM patches in NVM words `400..511` (e.g. `6.10`, `6.00`, `6.02`), installing Force Unlock V3 overwrites those factory patches (just like MechaPwn). You can restore them 100% identically at any time using **Restore Original NVM** and your USB backup.
+- **Factory Sony NVM patches:** Dragon MechaCon hardware provides only 4 ROM patch slots, all of which are used by Force Unlock V3. On revisions that ship with factory Sony ROM patches in NVM words `400..511` (e.g. `6.10`, `6.00`, `6.02`), installing Force Unlock V3 overwrites those factory patches. You can restore them 100% identically at any time using **Restore Original NVM** and your USB backup.
 
 ## Building from Source
 
