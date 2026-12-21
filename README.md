@@ -6,8 +6,11 @@ A permanent MechaCon NVM patch and GUI installer for the PlayStation 2 that unlo
 
 ## Compatibility
 
-> **Currently supported:** **MechaCon 6.10** (`SCPH-7700x`) only.  
-> The installer automatically verifies the console's MechaCon version and build date and refuses to write to unsupported revisions.
+> **Supported & Hardware-Verified:**
+> - **MechaCon 6.10** (`06.0b` / `2006-03-29 06:48`) — **`SCPH-7700x`** (BIOS 2.20)
+> - **MechaCon 6.12** (`06.0c` / `2007-01-29 03:47`) — **`SCPH-9000x`** (BIOS 2.30)
+>
+> The installer automatically detects the console's MechaCon version and build date and refuses to write to unsupported revisions.
 
 ## Features
 
@@ -19,15 +22,15 @@ Unlocks direct playback and booting from the **stock PS2 Browser**:
 - **Audio CDs**
 
 ### Safety & Recovery
-- **Mandatory Full NVM Backup:** saves a verified 1024-byte `nvm_backup_original.bin` to USB before making any changes (never overwrites an existing original backup).
-- **Full Restore:** restores the original NVM from USB.
+- **Mandatory Per-Console NVM Backup:** saves a verified 1024-byte `nvm_backup_<ver>_<serial>.bin` (e.g. `nvm_backup_6.10_3150005.bin` or `nvm_backup_6.12_8565821.bin`) to USB before making any changes (never overwrites an existing primary backup).
+- **Full Restore with Serial Verification:** restores the original NVM from USB and refuses to flash a backup whose serial number does not match the console.
 - **Hardware Lid Guard:** booting with the disc lid open bypasses the patch and falls back to 100% stock MechaCon behavior for safe recovery.
 
 ## Installation (2-Step Process)
 
 1. Download `ForceUnlockV3.elf` from [Releases](https://github.com/amxcs/Force-Unlock-V3/releases), copy it to the root of a **FAT32 USB drive**, and launch it on your PS2 (e.g., via wLaunchELF).
 2. **Step 1 — `1. Full NVM Backup + Unlock`:**
-   - Creates a verified `nvm_backup_original.bin` on USB and unlocks `WriteNVM`.
+   - Creates a verified `nvm_backup_<ver>_<serial>.bin` on USB and unlocks `WriteNVM`.
    - When finished, **unplug AC power** (full cold reboot).
 3. **Step 2 — `2. Install Force Unlock V3`:**
    - Launch `ForceUnlockV3.elf` again and select Step 2 (Step 1 will be marked completed).
@@ -35,7 +38,7 @@ Unlocks direct playback and booting from the **stock PS2 Browser**:
    - When finished, **unplug AC power** (full cold reboot).
 
 ### Restoring Original NVM
-- Place your `nvm_backup_original.bin` on the root of your FAT32 USB drive.
+- Place your `nvm_backup_<ver>_<serial>.bin` (or legacy `nvm_backup_original.bin`) on the root of your FAT32 USB drive.
 - Run **Step 1 (Unlock)** → **unplug AC power** → launch `ForceUnlockV3.elf` → select **Restore Original NVM** → **unplug AC power**.
 
 ## Known Limitations
@@ -55,7 +58,7 @@ make -C src
 ```
 
 ## Disclaimer
-Modifying MechaCon NVM carries inherent risk. Always keep a safe copy of your `nvm_backup_original.bin` off the console before proceeding. Use at your own risk.
+Modifying MechaCon NVM carries inherent risk. Always keep a safe copy of your `nvm_backup_<ver>_<serial>.bin` off the console before proceeding. Use at your own risk.
 
 ## Support
 

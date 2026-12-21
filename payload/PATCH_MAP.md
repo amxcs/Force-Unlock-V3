@@ -1,12 +1,18 @@
-# Force Unlock V3 — MechaCon 6.10 Patch Map
+# Force Unlock V3 — MechaCon 6.10 & 6.12 Patch Map
 
-All blobs embedded in `src/install_blobs.h` target **MechaCon 6.10** (`06.0b` / `2006-03-29 06:48`) paired with **BIOS 2.20** (`SCPH-7700x`).
+The installer embeds payloads for two hardware-verified targets:
+- **MechaCon 6.10** (`06.0b` / `2006-03-29 06:48`) + **BIOS 2.20** (`SCPH-7700x`) — `src/install_blobs.h`, `payload/body.S`
+- **MechaCon 6.12** (`06.0c` / `2007-01-29 03:47`) + **BIOS 2.30** (`SCPH-9000x`) — `src/blobs_612.h`, `payload/body612.S`
+
+All `BIOS 2.30` `OSDCNF` IOP modules and `OSDSYS` patch targets (`0x002024D0`, `0x00202D60`) are identical to `BIOS 2.20`, so `install_window[128]` and `install_latch328[32]` are shared. On `MechaCon 6.12`, MechaCon RAM addresses are shifted by `+0xD4` relative to `6.10` (`BODY_BASE = 0x02002F48`, `S41_CMD = 0x02001D48`, `WINDOW = 0x02001744`, `LATCH328 = 0x02001724`, `ReadKey = 0x020019BC`).
 
 ---
 
 ## 1. Hardware ROM Patch Slots (Header of `install_container[224]`, NVM words `400..511`)
 
-MechaCon decrypts the 224-byte DES-ECB container on boot, loads the 4 hardware ROM patch slots below, and places the 184-byte body (`payload/body.S`) in RAM at `0x02002E74`.
+MechaCon decrypts the 224-byte DES-ECB container on boot, loads the 4 hardware ROM patch slots below, and places the 184-byte body in RAM (`0x02002E74` on `6.10`, `0x02002F48` on `6.12`).
+
+### MechaCon 6.10 (`SCPH-7700x`)
 
 | Slot | ROM Address | Patch Word (LE) | Disassembly | Purpose |
 |---:|---|---|---|---|
@@ -14,6 +20,15 @@ MechaCon decrypts the 224-byte DES-ECB container on boot, loads the 4 hardware R
 | **1** | `0x00004EF4` | `0xE7A8BC01` | `pop {r0}; b #0x4E4A` | DVD vs. DVD-Video unlock (0 B in `body.S`): `r0 == 0/1` (DVD-Video / FreeDVDBoot) still take stock paths `0x4EFC`/`0x4F10`; non-DVD-Video branches to `0x4E4A`. |
 | **2** | `0x0000BA10` | `0x90092004` | `movs r0, #4; str r0, [sp, #0x24]` | CD classifier: reads `LBA 4` instead of `LBA 14`. |
 | **3** | `0x0000BAA0` | `0xDF00E7F1` | `b 0xBA86; svc #0` | CD classifier: invokes `svc #0` at `0x0000BAA2` → `table[0]` (`0x02002E74`) → `svc_stub` (`0x02002E78`). |
+
+### MechaCon 6.12 (`SCPH-9000x`)
+
+| Slot | ROM Address | Patch Word (LE) | Disassembly | Purpose |
+|---:|---|---|---|---|
+| **0** | `0x00038028` | `0x02002F7D` | `sender_entry \| 1` | Redirects `SCMD 0x41` (`ReadConfig`) to `sender_entry` in `body612.S` (Thumb). |
+| **1** | `0x00004ECC` | `0xE7A8BC01` | `pop {r0}; b #0x4E22` | DVD vs. DVD-Video unlock (0 B in `body612.S`): `r0 == 0/1` still take stock paths; non-DVD-Video branches to `0x4E22`. |
+| **2** | `0x0000B9A0` | `0x90092004` | `movs r0, #4; str r0, [sp, #0x24]` | CD classifier: reads `LBA 4` instead of `LBA 14`. |
+| **3** | `0x0000BA30` | `0xDF00E7F1` | `b 0xBA16; svc #0` | CD classifier: invokes `svc #0` at `0x0000BA32` → `table[0]` (`0x02002F48`) → `svc_stub` (`0x02002F4C`). |
 
 ---
 

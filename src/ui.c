@@ -87,7 +87,7 @@ static int g_prog_pct = 0;
 static char g_prog_title[64];
 static char g_prog_step[96];
 
-/* ---------- Pixel Drawing Helpers (Force Unlock V3 GUI) ---------- */
+/* ---------- Pixel Drawing Helpers (OpenGate Installer Style) ---------- */
 
 static inline uint32_t blend_px(uint32_t dst, uint32_t src, uint8_t a) {
     if (a == 0) return dst;
@@ -323,7 +323,7 @@ static void draw_shell_frame(void) {
     draw_header_badge(34, 27);
     draw_text(g_face_disp, 19, 80, 42, COL_TEXT, "FORCE UNLOCK V3");
     draw_text(g_face_med, 10, 80, 58, COL_MUTED,
-              "Supported: MechaCon 6.10 (SCPH-7700x)");
+              "Supported: MechaCon 6.10 (7700x) & 6.12 (9000x)");
 
     /* Top-right status pill */
     uint32_t pill_bg = COL_OK_BG, pill_bd = COL_OK_BD, pill_fg = COL_OK_FG;
@@ -336,18 +336,22 @@ static void draw_shell_frame(void) {
     } else if (!g_st.supported) {
         pill_bg = COL_CRIT_BG; pill_bd = COL_CRIT_BD; pill_fg = COL_CRIT_FG;
         snprintf(l1, sizeof(l1), "MechaCon %02x.%02x \xc2\xb7 UNSUPPORTED", g_st.ver_hi, g_st.ver_lo);
-        snprintf(l2, sizeof(l2), "Requires MechaCon 6.10 (SCPH-7700x)");
+        snprintf(l2, sizeof(l2), "Requires MechaCon 6.10 or 6.12");
     } else {
-        const char *st_lbl = "Stock";
-        if (g_st.state == MC_STATE_INSTALLED) st_lbl = "Installed V3";
+        const char *mc_ver = (g_st.supported == 2) ? "6.12" : "6.10";
+        const char *st_lbl = NULL;
+        if (g_st.state == MC_STATE_INSTALLED_288) st_lbl = "Installed V3";
         else if (g_st.state == MC_STATE_UNLOCKED) st_lbl = "Unlocked";
+        else if (g_st.state == MC_STATE_STOCK) st_lbl = "Stock";
         if (!g_st.usb_ok) {
             pill_bg = COL_WARN_BG; pill_bd = COL_WARN_BD; pill_fg = COL_WARN_FG;
-            snprintf(l1, sizeof(l1), "MechaCon 6.10 \xc2\xb7 OK");
-            snprintf(l2, sizeof(l2), "No USB \xc2\xb7 NVM: %s", st_lbl);
+            snprintf(l1, sizeof(l1), "MechaCon %s \xc2\xb7 OK", mc_ver);
+            if (st_lbl) snprintf(l2, sizeof(l2), "No USB \xc2\xb7 NVM: %s", st_lbl);
+            else        snprintf(l2, sizeof(l2), "No USB");
         } else {
-            snprintf(l1, sizeof(l1), "MechaCon 6.10 \xc2\xb7 OK");
-            snprintf(l2, sizeof(l2), "USB OK \xc2\xb7 NVM: %s", st_lbl);
+            snprintf(l1, sizeof(l1), "MechaCon %s \xc2\xb7 OK", mc_ver);
+            if (st_lbl) snprintf(l2, sizeof(l2), "USB OK \xc2\xb7 NVM: %s", st_lbl);
+            else        snprintf(l2, sizeof(l2), "USB OK");
         }
     }
 
@@ -450,16 +454,17 @@ static void draw_confirm_modal(void) {
 
     char l1[128], l2[128], l3[128];
 
+    const char *mc_ver = (g_st.supported == 2) ? "6.12" : "6.10";
     if (g_pending_act == ACT_UNLOCK) {
         draw_text(g_face_disp, 16, 102, 144, COL_TEXT, "STEP 1: FULL BACKUP + UNLOCK");
-        snprintf(l1, sizeof(l1), "Target: MechaCon 6.10 (%02x.%02x) \xc2\xb7 USB: %s",
-                 g_st.ver_hi, g_st.ver_lo, g_st.usb_root);
-        snprintf(l2, sizeof(l2), "Saves 1024-B nvm_backup_original.bin & unlocks WriteNVM.");
+        snprintf(l1, sizeof(l1), "Target: MechaCon %s (%02x.%02x) \xc2\xb7 USB: %s",
+                 mc_ver, g_st.ver_hi, g_st.ver_lo, g_st.usb_root);
+        snprintf(l2, sizeof(l2), "Saves 1024-B %s & unlocks WriteNVM.", g_st.default_backup_name);
         snprintf(l3, sizeof(l3), "After completion: UNPLUG AC POWER (COLD), then run Step 2.");
     } else if (g_pending_act == ACT_INSTALL) {
         draw_text(g_face_disp, 16, 102, 144, COL_TEXT, "STEP 2: INSTALL FORCE UNLOCK V3");
-        snprintf(l1, sizeof(l1), "Target: MechaCon 6.10 (%02x.%02x) \xc2\xb7 Backup: %s",
-                 g_st.ver_hi, g_st.ver_lo, g_st.has_backup ? g_st.backup_name : "Auto-Save");
+        snprintf(l1, sizeof(l1), "Target: MechaCon %s (%02x.%02x) \xc2\xb7 Backup: %s",
+                 mc_ver, g_st.ver_hi, g_st.ver_lo, g_st.has_backup ? g_st.backup_name : "Auto-Save");
         snprintf(l2, sizeof(l2), "Writes 400..511, 328..343, 360..399, 256..279.");
         snprintf(l3, sizeof(l3), "Requires Step 1 (Unlock) + COLD power cycle first!");
     } else {
@@ -676,7 +681,7 @@ void ui_run(void) {
                              "Detected: %02x.%02x (%s)", g_st.ver_hi, g_st.ver_lo,
                              g_st.date_str[0] ? g_st.date_str : "unknown");
                     snprintf(g_res_line2, sizeof(g_res_line2),
-                             "This installer only supports MechaCon 6.10 (06.0b / 2006-03-29).");
+                             "Supports MechaCon 6.10 (7700x) & 6.12 (9000x).");
                     redraw_now();
                 } else if (!g_st.usb_ok) {
                     g_screen = SCR_RESULT;

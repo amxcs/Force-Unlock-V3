@@ -1,6 +1,7 @@
 #include "mecha_ops.h"
 #include "protocol.h"
 #include "install_blobs.h"
+#include "blobs_612.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -213,23 +214,47 @@ static int write_backup_file(const char *root, const char *name, const unsigned 
     return memcmp(rb, img, 1024) == 0;
 }
 
-static int find_restore_backup(const char *root, char *found_name, unsigned sz) {
+static unsigned nvm_serial_from_img(const unsigned char img[1024]) {
+    return (unsigned)img[0x1F4] | ((unsigned)img[0x1F5] << 8) | ((unsigned)img[0x1F6] << 16);
+}
+
+static const char *mc_ver_tag(int supported) {
+    if (supported == 2) return "6.12";
+    if (supported == 1) return "6.10";
+    return "unk";
+}
+
+static void format_backup_name(int supported, unsigned serial, char *out, unsigned sz) {
+    snprintf(out, sz, "nvm_backup_%s_%07u.bin", mc_ver_tag(supported), serial);
+}
+
+static int find_restore_backup(const mecha_status_t *st, char *found_name, unsigned sz) {
     static unsigned char tmp[1024];
-    static const char *prefixes[2] = {
-        "nvm_backup_%03u.bin",
-                        "nvm_backup_v3_%03u.bin"
+    static const char *prefixes[4] = {
+        "nvm_backup_288_%03u.bin",
+        "nvm_backup_287_%03u.bin",
+        "nvm_backup_286_%03u.bin",
+        "nvm_backup_283_%03u.bin"
     };
     char cand[64];
     unsigned p, n;
 
-    if (load_backup_file(root, "nvm_backup_original.bin", tmp)) {
+    if (st->default_backup_name[0] &&
+        load_backup_file(st->usb_root, st->default_backup_name, tmp) &&
+        nvm_serial_from_img(tmp) == st->serial) {
+        snprintf(found_name, sz, "%s", st->default_backup_name);
+        return 1;
+    }
+    if (load_backup_file(st->usb_root, "nvm_backup_original.bin", tmp) &&
+        nvm_serial_from_img(tmp) == st->serial) {
         snprintf(found_name, sz, "nvm_backup_original.bin");
         return 1;
     }
-    for (p = 0; p < 2u; p++) {
+    for (p = 0; p < 4u; p++) {
         for (n = 0; n < 100u; n++) {
             snprintf(cand, sizeof(cand), prefixes[p], n);
-            if (load_backup_file(root, cand, tmp)) {
+            if (load_backup_file(st->usb_root, cand, tmp) &&
+                nvm_serial_from_img(tmp) == st->serial) {
                 snprintf(found_name, sz, "%s", cand);
                 return 1;
             }
@@ -242,9 +267,10 @@ static int find_restore_backup(const char *root, char *found_name, unsigned sz) 
 void mecha_refresh_status(mecha_status_t *st) {
     unsigned char a = 0x00, b = 0xFD;
     unsigned char blk400[16], blk328[16];
+    unsigned w250 = 0, w251 = 0;
     memset(st, 0, sizeof(*st));
 
-    /* 1. MechaCon version & build date */
+    /* 1. MechaCon version, build date & console serial */
     if (rpc_call(FU3_SCMD, &a, 1, 3000) && g_reply.result) {
         st->rpc_ok = 1;
         st->ver_hi = g_reply.out[1];
@@ -255,36 +281,59 @@ void mecha_refresh_status(mecha_status_t *st) {
                      g_reply.out[4], g_reply.out[5]);
             if (st->ver_hi == 6 && (st->ver_lo & 0xFEu) == 10u &&
                 memcmp(g_reply.out + 1, "\x06\x03\x29\x06\x48", 5) == 0) {
-                st->supported = 1;
+                st->supported = 1;  /* MechaCon 6.10 (SCPH-7700x) */
+            } else if (st->ver_hi == 6 && (st->ver_lo & 0xFEu) == 12u &&
+                       memcmp(g_reply.out + 1, "\x07\x01\x29\x03\x47", 5) == 0) {
+                st->supported = 2;  /* MechaCon 6.12 (SCPH-9000x) */
             }
         }
+        if (read_word(250u, &w250) && read_word(251u, &w251))
+            st->serial = (w250 & 0xFFFFu) | ((w251 & 0xFFu) << 16);
+        format_backup_name(st->supported, st->serial,
+                           st->default_backup_name, sizeof(st->default_backup_name));
     }
 
     /* 2. USB & Backup presence */
     st->usb_ok = probe_usb_root(st->usb_root, sizeof(st->usb_root));
     if (st->usb_ok) {
         snprintf(g_usb_root, sizeof(g_usb_root), "%s", st->usb_root);
-        st->has_backup = find_restore_backup(st->usb_root, st->backup_name, sizeof(st->backup_name));
+        st->has_backup = find_restore_backup(st, st->backup_name, sizeof(st->backup_name));
     }
 
-    /* 3. Current NVM state */
+    /* 3. Current NVM state (only label Stock when proven identical to factory container + zeroed latch) */
     if (st->rpc_ok && read_block16(400u, blk400) && read_block16(328u, blk328)) {
-        if (memcmp(blk400, install_container, 16) == 0 &&
+        static const unsigned char stock610_hdr[16] = {
+            0x7e,0xac,0x5f,0xb3,0x78,0x19,0xa2,0x10,
+            0x03,0xdc,0xcd,0x7d,0xd3,0x83,0xff,0x90
+        };
+        static const unsigned char stock612_hdr[16] = {
+            0x03,0xdc,0xcd,0x7d,0xd3,0x83,0xff,0x90,
+            0x03,0xdc,0xcd,0x7d,0xd3,0x83,0xff,0x90
+        };
+        static const unsigned char zero16[16] = {0};
+        const unsigned char *want_c = (st->supported == 2) ? install_container_612 : install_container;
+        const unsigned char *want_u = (st->supported == 2) ? unlock612_blob : unlock610_blob;
+        const unsigned char *want_s = (st->supported == 2) ? stock612_hdr : stock610_hdr;
+        if (memcmp(blk400, want_c, 16) == 0 &&
             memcmp(blk328, install_latch328, 16) == 0) {
-            st->state = MC_STATE_INSTALLED;
-        } else if (memcmp(blk400, unlock610_blob, 16) == 0) {
+            st->state = MC_STATE_INSTALLED_288;
+        } else if (memcmp(blk400, want_u, 16) == 0) {
             st->state = MC_STATE_UNLOCKED;
-        } else {
+        } else if (st->supported &&
+                   memcmp(blk400, want_s, 16) == 0 &&
+                   memcmp(blk328, zero16, 16) == 0) {
             st->state = MC_STATE_STOCK;
+        } else {
+            st->state = MC_STATE_UNKNOWN;
         }
     }
 }
 
-static int ensure_backup_saved(const char *root, mecha_progress_cb cb,
+static int ensure_backup_saved(const mecha_status_t *st, mecha_progress_cb cb,
                                char *saved_name, unsigned sz) {
     static unsigned char check[1024], existing[1024];
-    char cand[64];
-    unsigned n;
+    char orig_name[64], cand[64];
+    unsigned ser, n;
 
     if (!read_image(g_nvm_before, cb, 5, 25, "Reading full NVM (pass 1/2)..."))
         return 0;
@@ -295,25 +344,33 @@ static int ensure_backup_saved(const char *root, mecha_progress_cb cb,
 
     if (cb) cb(50, "Writing verified 1024-byte backup to USB...");
 
-    /* Never overwrite nvm_backup_original.bin once created! */
-    if (!load_backup_file(root, "nvm_backup_original.bin", existing)) {
-        if (!write_backup_file(root, "nvm_backup_original.bin", g_nvm_before))
+    ser = nvm_serial_from_img(g_nvm_before);
+    format_backup_name(st->supported, ser, orig_name, sizeof(orig_name));
+
+    /* Never overwrite the console's primary backup once created! */
+    if (!load_backup_file(st->usb_root, orig_name, existing)) {
+        if (!write_backup_file(st->usb_root, orig_name, g_nvm_before))
             return 0;
-        snprintf(saved_name, sz, "nvm_backup_original.bin");
+        snprintf(saved_name, sz, "%s", orig_name);
+        return 1;
+    }
+    if (memcmp(existing, g_nvm_before, 1024) == 0) {
+        snprintf(saved_name, sz, "%s", orig_name);
         return 1;
     }
 
     /* Also save an indexed backup if current NVM differs from existing ones */
     for (n = 0; n < 100u; n++) {
-        snprintf(cand, sizeof(cand), "nvm_backup_%03u.bin", n);
-        if (load_backup_file(root, cand, existing)) {
+        snprintf(cand, sizeof(cand), "nvm_backup_%s_%07u_%02u.bin",
+                 mc_ver_tag(st->supported), ser, n);
+        if (load_backup_file(st->usb_root, cand, existing)) {
             if (memcmp(existing, g_nvm_before, 1024) == 0) {
                 snprintf(saved_name, sz, "%s", cand);
                 return 1;
             }
             continue;
         }
-        if (!write_backup_file(root, cand, g_nvm_before))
+        if (!write_backup_file(st->usb_root, cand, g_nvm_before))
             return 0;
         snprintf(saved_name, sz, "%s", cand);
         return 1;
@@ -369,12 +426,13 @@ int mecha_step1_backup_unlock(const mecha_status_t *st, mecha_progress_cb cb,
     static unsigned char cfg[INSTALL_UNLOCK_CONFIG_BLOCKS * 16u];
     static unsigned char cfgback[INSTALL_UNLOCK_CONFIG_BLOCKS * 16u];
     static unsigned char back[sizeof(unlock610_blob)];
+    const unsigned char *ublob = (st->supported == 2) ? unlock612_blob : unlock610_blob;
     char bname[64];
     unsigned k, w;
 
     if (!st->supported) {
         snprintf(l1, l1_sz, "Unsupported MechaCon (%02x.%02x).", st->ver_hi, st->ver_lo);
-        snprintf(l2, l2_sz, "Only MechaCon 6.10 (06.0b / 2006-03-29) is supported.");
+        snprintf(l2, l2_sz, "Only MechaCon 6.10 (7700x) & 6.12 (9000x) are supported.");
         return 0;
     }
     if (!st->usb_ok) {
@@ -382,7 +440,7 @@ int mecha_step1_backup_unlock(const mecha_status_t *st, mecha_progress_cb cb,
         snprintf(l2, l2_sz, "Insert a FAT32 USB drive for mandatory NVM backup.");
         return 0;
     }
-    if (!ensure_backup_saved(st->usb_root, cb, bname, sizeof(bname))) {
+    if (!ensure_backup_saved(st, cb, bname, sizeof(bname))) {
         snprintf(l1, l1_sz, "NVM Backup Gate FAILED (no writes performed).");
         snprintf(l2, l2_sz, "Check USB space/connection and retry.");
         return 0;
@@ -423,7 +481,7 @@ int mecha_step1_backup_unlock(const mecha_status_t *st, mecha_progress_cb cb,
     for (k = 0; k < INSTALL_UNLOCK_CONFIG_BLOCKS; k++)
         if (!cfg_write(cfg + 16u * k)) { snprintf(l1, l1_sz, "WriteConfig(cfg) failed."); snprintf(l2, l2_sz, "Aborted."); return 0; }
     for (k = 0; k < INSTALL_UNLOCK_PATCH_BLOCKS; k++)
-        if (!cfg_write(unlock610_blob + 16u * k)) { snprintf(l1, l1_sz, "WriteConfig(patch610) failed."); snprintf(l2, l2_sz, "Aborted."); return 0; }
+        if (!cfg_write(ublob + 16u * k)) { snprintf(l1, l1_sz, "WriteConfig(unlock) failed."); snprintf(l2, l2_sz, "Aborted."); return 0; }
     if (!cfg_close()) { snprintf(l1, l1_sz, "CloseConfig(session 2) failed."); snprintf(l2, l2_sz, "Aborted."); return 0; }
 
     if (cb) cb(86, "Unlock Session 3/3: Restoring config words 344..399...");
@@ -454,7 +512,7 @@ int mecha_step1_backup_unlock(const mecha_status_t *st, mecha_progress_cb cb,
             return 0;
         }
     }
-    if (memcmp(back, unlock610_blob, sizeof(back)) != 0 || memcmp(cfgback, cfg, sizeof(cfg)) != 0) {
+    if (memcmp(back, ublob, sizeof(back)) != 0 || memcmp(cfgback, cfg, sizeof(cfg)) != 0) {
         snprintf(l1, l1_sz, "Unlock verify mismatch!");
         snprintf(l2, l2_sz, "Backup %s is safe on USB.", bname);
         return 0;
@@ -468,11 +526,12 @@ int mecha_step1_backup_unlock(const mecha_status_t *st, mecha_progress_cb cb,
 
 int mecha_step2_install(const mecha_status_t *st, mecha_progress_cb cb,
                         char *l1, unsigned l1_sz, char *l2, unsigned l2_sz) {
+    const unsigned char *cblob = (st->supported == 2) ? install_container_612 : install_container;
     char bname[64];
 
     if (!st->supported) {
         snprintf(l1, l1_sz, "Unsupported MechaCon (%02x.%02x).", st->ver_hi, st->ver_lo);
-        snprintf(l2, l2_sz, "Only MechaCon 6.10 (06.0b / 2006-03-29) is supported.");
+        snprintf(l2, l2_sz, "Only MechaCon 6.10 (7700x) & 6.12 (9000x) are supported.");
         return 0;
     }
     if (!st->usb_ok) {
@@ -480,13 +539,13 @@ int mecha_step2_install(const mecha_status_t *st, mecha_progress_cb cb,
         snprintf(l2, l2_sz, "Insert USB with your NVM backup before installing.");
         return 0;
     }
-    if (!ensure_backup_saved(st->usb_root, cb, bname, sizeof(bname))) {
+    if (!ensure_backup_saved(st, cb, bname, sizeof(bname))) {
         snprintf(l1, l1_sz, "NVM Backup Gate FAILED (no writes performed).");
         snprintf(l2, l2_sz, "Check USB drive and retry.");
         return 0;
     }
 
-    if (!write_region(INSTALL_CONTAINER_FIRST, INSTALL_CONTAINER_WORDS, install_container, 0,
+    if (!write_region(INSTALL_CONTAINER_FIRST, INSTALL_CONTAINER_WORDS, cblob, 0,
                       cb, 52, 72, "Writing Force Unlock V3 container (400..511)...")) {
         restore_audit();
         snprintf(l1, l1_sz, "WriteNVM failed on 400..511 (WriteNVM locked?).");
@@ -516,7 +575,7 @@ int mecha_step2_install(const mecha_status_t *st, mecha_progress_cb cb,
     }
 
     if (cb) cb(95, "Verifying all 4 NVM regions (384 bytes)...");
-    if (!verify_region(INSTALL_CONTAINER_FIRST, INSTALL_CONTAINER_WORDS, install_container, 0) ||
+    if (!verify_region(INSTALL_CONTAINER_FIRST, INSTALL_CONTAINER_WORDS, cblob, 0) ||
         !verify_region(INSTALL_LATCH328_FIRST, INSTALL_LATCH328_WORDS, install_latch328, 0) ||
         !verify_region(INSTALL_WINDOW_A1_FIRST, INSTALL_WINDOW_A1_WORDS, install_window, 0) ||
         !verify_region(INSTALL_WINDOW_B_FIRST, INSTALL_WINDOW_B_WORDS, install_window, 40u)) {
@@ -539,18 +598,24 @@ int mecha_step3_restore(const mecha_status_t *st, mecha_progress_cb cb,
 
     if (!st->supported) {
         snprintf(l1, l1_sz, "Unsupported MechaCon (%02x.%02x).", st->ver_hi, st->ver_lo);
-        snprintf(l2, l2_sz, "Only MechaCon 6.10 (06.0b / 2006-03-29) is supported.");
+        snprintf(l2, l2_sz, "Only MechaCon 6.10 (7700x) & 6.12 (9000x) are supported.");
         return 0;
     }
-    if (!st->usb_ok || !find_restore_backup(st->usb_root, bname, sizeof(bname))) {
-        snprintf(l1, l1_sz, "No NVM backup file found on USB.");
-        snprintf(l2, l2_sz, "Place nvm_backup_original.bin (1024 B) on USB root.");
+    if (!st->usb_ok || !find_restore_backup(st, bname, sizeof(bname))) {
+        snprintf(l1, l1_sz, "No matching NVM backup found on USB.");
+        snprintf(l2, l2_sz, "Place %s (1024 B) on USB root.", st->default_backup_name);
         return 0;
     }
     if (cb) cb(10, "Loading original NVM backup from USB...");
     if (!load_backup_file(st->usb_root, bname, img)) {
         snprintf(l1, l1_sz, "Failed to read %s (must be 1024 B).", bname);
         snprintf(l2, l2_sz, "Check USB drive and retry.");
+        return 0;
+    }
+    if (nvm_serial_from_img(img) != st->serial) {
+        snprintf(l1, l1_sz, "Backup serial mismatch (%07u != %07u).",
+                 nvm_serial_from_img(img), st->serial);
+        snprintf(l2, l2_sz, "Refusing to flash another console's NVM backup!");
         return 0;
     }
 
