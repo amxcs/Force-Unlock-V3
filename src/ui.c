@@ -74,6 +74,7 @@ static FT_Face g_face_semi = NULL;
 static FT_Face g_face_mono = NULL;
 
 static int g_sel = 0;
+static int g_skip_logo = 1;
 static screen_t g_screen = SCR_MENU;
 static action_t g_pending_act = ACT_UNLOCK;
 static mecha_status_t g_st;
@@ -370,10 +371,14 @@ static void draw_shell_frame(void) {
 static void draw_footer_menu(void) {
     int fy = 404;
     draw_btn_icon(34, fy, 'X');
-    draw_text(g_face_semi, 11, 58, fy + 13, COL_TEXT, "Select Action");
+    draw_text(g_face_semi, 11, 58, fy + 13, COL_TEXT, "Select");
 
-    draw_btn_icon(188, fy, 'T');
-    draw_text(g_face_semi, 11, 212, fy + 13, COL_TEXT, "Refresh USB & NVM Status");
+    draw_btn_icon(120, fy, 'S');
+    draw_text(g_face_semi, 11, 144, fy + 13, g_skip_logo ? COL_PURP_FG : COL_TEXT,
+              g_skip_logo ? "Skip Logo: ON" : "Skip Logo: OFF");
+
+    draw_btn_icon(268, fy, 'T');
+    draw_text(g_face_semi, 11, 292, fy + 13, COL_TEXT, "Refresh");
 
     draw_btn_icon(492, fy, 'O');
     draw_text(g_face_semi, 11, 516, fy + 13, COL_TEXT, "Exit to OSDSYS");
@@ -430,7 +435,7 @@ static void draw_menu_screen(void) {
 
         draw_text(g_face_semi, 15, 96, cy + 34, done1 ? COL_OK_FG : COL_TEXT, titles[i]);
         int tw = measure_text(g_face_semi, 15, titles[i]);
-        const char *badge_txt = done1 ? "Completed" : badges[i];
+        const char *badge_txt = done1 ? "Completed" : (i == 1 ? (g_skip_logo ? "Skip PS2LOGO: ON" : "Skip PS2LOGO: OFF") : badges[i]);
         uint32_t bbg = done1 ? COL_WHITE : ((i == 2) ? COL_WARN_BG : ((i == 1) ? COL_OK_BG : COL_BLUE_BG));
         uint32_t bfg = done1 ? COL_OK_FG : ((i == 2) ? COL_WARN_FG : ((i == 1) ? COL_OK_FG : COL_BLUE_FG));
         draw_pill(96 + tw + 12, cy + 18, 19, bbg, bfg, badge_txt);
@@ -463,8 +468,8 @@ static void draw_confirm_modal(void) {
         snprintf(l3, sizeof(l3), "After completion: UNPLUG AC POWER (COLD), then run Step 2.");
     } else if (g_pending_act == ACT_INSTALL) {
         draw_text(g_face_disp, 16, 102, 144, COL_TEXT, "STEP 2: INSTALL FORCE UNLOCK V3");
-        snprintf(l1, sizeof(l1), "Target: MechaCon %s (%02x.%02x) \xc2\xb7 Backup: %s",
-                 mc_ver, g_st.ver_hi, g_st.ver_lo, g_st.has_backup ? g_st.backup_name : "Auto-Save");
+        snprintf(l1, sizeof(l1), "Target: MechaCon %s (%02x.%02x) \xc2\xb7 Skip PS2LOGO: %s",
+                 mc_ver, g_st.ver_hi, g_st.ver_lo, g_skip_logo ? "ON" : "OFF");
         snprintf(l2, sizeof(l2), "Writes 400..511, 328..343, 360..399, 256..279.");
         snprintf(l3, sizeof(l3), "Requires Step 1 (Unlock) + COLD power cycle first!");
     } else {
@@ -576,7 +581,7 @@ static void run_action(action_t act) {
         snprintf(g_res_title, sizeof(g_res_title),
                  g_res_ok ? "STEP 1 COMPLETE - UNPLUG AC POWER" : "STEP 1 FAILED");
     } else if (act == ACT_INSTALL) {
-        g_res_ok = mecha_step2_install(&g_st, on_progress,
+        g_res_ok = mecha_step2_install(&g_st, g_skip_logo, on_progress,
                                        g_res_line1, sizeof(g_res_line1),
                                        g_res_line2, sizeof(g_res_line2));
         snprintf(g_res_title, sizeof(g_res_title),
@@ -659,6 +664,9 @@ void ui_run(void) {
             } else if (btn & PAD_DOWN) {
                 g_sel = (g_sel + 1) % 3;
                 if (g_st.state == MC_STATE_UNLOCKED && g_sel == 0) g_sel = 1;
+                redraw_now();
+            } else if (btn & PAD_SQUARE) {
+                g_skip_logo = !g_skip_logo;
                 redraw_now();
             } else if (btn & (PAD_TRIANGLE | PAD_START)) {
                 mecha_refresh_status(&g_st);

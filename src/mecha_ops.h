@@ -32,7 +32,7 @@ int mecha_step1_backup_unlock(const mecha_status_t *st, mecha_progress_cb cb,
                               char *err_line1, unsigned l1_sz,
                               char *err_line2, unsigned l2_sz);
 
-int mecha_step2_install(const mecha_status_t *st, mecha_progress_cb cb,
+int mecha_step2_install(const mecha_status_t *st, int skip_logo, mecha_progress_cb cb,
                         char *err_line1, unsigned l1_sz,
                         char *err_line2, unsigned l2_sz);
 

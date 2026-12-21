@@ -61,5 +61,5 @@ MechaCon decrypts the 224-byte DES-ECB container on boot, loads the 4 hardware R
 | `B4` | `+0x20` | `_entry` (`lui $a0, 0xA01E; j 0x00016FC8; addi $a1, $zero, 2` → `sceSifSetDma`) + `4 B` free. |
 | `B5` | `+0x30` | `4 B` free + `stage1[0..2]` (starts at exact RAM `0x020016C4`). |
 | `B6..B7` | `+0x40..+0x5F` | `stage1[3..10]`: reads `8 × 16 B` (`B2..B9`) via `SCMD 0x41` into IOP `0x001E0000` and registers `_entry`. |
-| `B8` | `+0x60` | `stage1[11..12]` + `blk1[0..1]` (`0x00202D60` patch). |
-| `B9` | `+0x70` | `blk1[2..3]` (`b 0x202D80; nop`) + `blk0` (`jr $ra; li $v0, 0` for `0x002024D0`). |
+| `B8` | `+0x60` | `stage1[11..12]` + `blk1[0..1]` (`0x00202D60` patch: stock-logo `jal 0x202a48; move $a1, $s0` or Skip-Logo `move $a0, $s0; andi $a1, $zero, 0xdf`). |
+| `B9` | `+0x70` | `blk1[2..3]` (stock-logo `b 0x202D80; nop` or Skip-Logo `li $v1, 6; syscall` for direct `LoadExecPS2`) + `blk0` (`jr $ra; andi $v0, $zero, imm` for `0x002024D0`). |

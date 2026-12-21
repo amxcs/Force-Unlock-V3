@@ -20,6 +20,7 @@ Unlocks direct playback and booting from the **stock PS2 Browser**:
 - **PS2 DVD-R** (USA / EU / JP, **non-master-patched**)
 - **DVD-Video** (including **FreeDVDBoot** discs)
 - **Audio CDs**
+- **Optional Skip PS2LOGO (`Square` toggle, ON by default):** boots PS2 games directly via `LoadExecPS2` (`syscall #6`), cleanly skipping the scrambled `rom0:PS2LOGO` screen.
 
 ### Safety & Recovery
 - **Mandatory Per-Console NVM Backup:** saves a verified 1024-byte `nvm_backup_<ver>_<serial>.bin` (e.g. `nvm_backup_6.10_3150005.bin` or `nvm_backup_6.12_8565821.bin`) to USB before making any changes (never overwrites an existing primary backup).
@@ -33,7 +34,7 @@ Unlocks direct playback and booting from the **stock PS2 Browser**:
    - Creates a verified `nvm_backup_<ver>_<serial>.bin` on USB and unlocks `WriteNVM`.
    - When finished, **unplug AC power** (full cold reboot).
 3. **Step 2 — `2. Install Force Unlock V3`:**
-   - Launch `ForceUnlockV3.elf` again and select Step 2 (Step 1 will be marked completed).
+   - Launch `ForceUnlockV3.elf` again, optionally press **Square (□)** to toggle **Skip Logo: ON / OFF** (default **ON**), and select Step 2 (Step 1 will be marked completed).
    - Installs and verifies Force Unlock V3 in NVM.
    - When finished, **unplug AC power** (full cold reboot).
 
@@ -42,7 +43,7 @@ Unlocks direct playback and booting from the **stock PS2 Browser**:
 - Run **Step 1 (Unlock)** → **unplug AC power** → launch `ForceUnlockV3.elf` → select **Restore Original NVM** → **unplug AC power**.
 
 ## Known Limitations
-- On burned PS2 discs, the **PlayStation 2** boot logo may appear scrambled due to retail CDVD key register hardware restrictions; games themselves load and run normally.
+- If **Skip Logo** is toggled **OFF**, the **PlayStation 2** boot logo on burned PS2 discs may appear scrambled due to retail CDVD key register hardware restrictions (games still load normally). Leaving **Skip Logo: ON** (default) avoids this completely.
 
 ## Building from Source
 

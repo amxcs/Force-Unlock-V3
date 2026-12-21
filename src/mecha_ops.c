@@ -2,6 +2,7 @@
 #include "protocol.h"
 #include "install_blobs.h"
 #include "blobs_612.h"
+#include "blobs_skiplogo.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -524,9 +525,10 @@ int mecha_step1_backup_unlock(const mecha_status_t *st, mecha_progress_cb cb,
     return 1;
 }
 
-int mecha_step2_install(const mecha_status_t *st, mecha_progress_cb cb,
+int mecha_step2_install(const mecha_status_t *st, int skip_logo, mecha_progress_cb cb,
                         char *l1, unsigned l1_sz, char *l2, unsigned l2_sz) {
     const unsigned char *cblob = (st->supported == 2) ? install_container_612 : install_container;
+    const unsigned char *wblob = skip_logo ? install_window_skiplogo : install_window;
     char bname[64];
 
     if (!st->supported) {
@@ -559,14 +561,14 @@ int mecha_step2_install(const mecha_status_t *st, mecha_progress_cb cb,
         snprintf(l2, l2_sz, "Retry after COLD power cycle.");
         return 0;
     }
-    if (!write_region(INSTALL_WINDOW_A1_FIRST, INSTALL_WINDOW_A1_WORDS, install_window, 0,
+    if (!write_region(INSTALL_WINDOW_A1_FIRST, INSTALL_WINDOW_A1_WORDS, wblob, 0,
                       cb, 78, 86, "Writing window B2..B6 (360..399)...")) {
         restore_audit();
         snprintf(l1, l1_sz, "Write failed on 360..399 (rolled back).");
         snprintf(l2, l2_sz, "Retry after COLD power cycle.");
         return 0;
     }
-    if (!write_region(INSTALL_WINDOW_B_FIRST, INSTALL_WINDOW_B_WORDS, install_window, 40u,
+    if (!write_region(INSTALL_WINDOW_B_FIRST, INSTALL_WINDOW_B_WORDS, wblob, 40u,
                       cb, 86, 92, "Writing window B7..B9 (256..279)...")) {
         restore_audit();
         snprintf(l1, l1_sz, "Write failed on 256..279 (rolled back).");
@@ -577,8 +579,8 @@ int mecha_step2_install(const mecha_status_t *st, mecha_progress_cb cb,
     if (cb) cb(95, "Verifying all 4 NVM regions (384 bytes)...");
     if (!verify_region(INSTALL_CONTAINER_FIRST, INSTALL_CONTAINER_WORDS, cblob, 0) ||
         !verify_region(INSTALL_LATCH328_FIRST, INSTALL_LATCH328_WORDS, install_latch328, 0) ||
-        !verify_region(INSTALL_WINDOW_A1_FIRST, INSTALL_WINDOW_A1_WORDS, install_window, 0) ||
-        !verify_region(INSTALL_WINDOW_B_FIRST, INSTALL_WINDOW_B_WORDS, install_window, 40u)) {
+        !verify_region(INSTALL_WINDOW_A1_FIRST, INSTALL_WINDOW_A1_WORDS, wblob, 0) ||
+        !verify_region(INSTALL_WINDOW_B_FIRST, INSTALL_WINDOW_B_WORDS, wblob, 40u)) {
         restore_audit();
         snprintf(l1, l1_sz, "Final readback verification failed (rolled back).");
         snprintf(l2, l2_sz, "Your backup %s is safe on USB.", bname);
