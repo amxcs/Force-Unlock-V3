@@ -1,0 +1,50 @@
+# Force Unlock V3 — MechaCon 6.10 Patch Map
+
+All blobs embedded in `src/install_blobs.h` target **MechaCon 6.10** (`06.0b` / `2006-03-29 06:48`) paired with **BIOS 2.20** (`SCPH-7700x`).
+
+---
+
+## 1. Hardware ROM Patch Slots (Header of `install_container[224]`, NVM words `400..511`)
+
+MechaCon decrypts the 224-byte DES-ECB container on boot, loads the 4 hardware ROM patch slots below, and places the 184-byte body (`payload/body.S`) in RAM at `0x02002E74`.
+
+| Slot | ROM Address | Patch Word (LE) | Disassembly | Purpose |
+|---:|---|---|---|---|
+| **0** | `0x00037204` | `0x02002EA9` | `sender_entry \| 1` | Redirects `SCMD 0x41` (`ReadConfig`) to `sender_entry` in `body.S` (Thumb). |
+| **1** | `0x00004EF4` | `0xE7A8BC01` | `pop {r0}; b #0x4E4A` | DVD vs. DVD-Video unlock (0 B in `body.S`): `r0 == 0/1` (DVD-Video / FreeDVDBoot) still take stock paths `0x4EFC`/`0x4F10`; non-DVD-Video branches to `0x4E4A`. |
+| **2** | `0x0000BA10` | `0x90092004` | `movs r0, #4; str r0, [sp, #0x24]` | CD classifier: reads `LBA 4` instead of `LBA 14`. |
+| **3** | `0x0000BAA0` | `0xDF00E7F1` | `b 0xBA86; svc #0` | CD classifier: invokes `svc #0` at `0x0000BAA2` → `table[0]` (`0x02002E74`) → `svc_stub` (`0x02002E78`). |
+
+---
+
+## 2. Container Body (`payload/body.S`, `184 / 184 B` at `0x02002E74`)
+
+| Offset | RAM Address | Size | Component |
+|---|---|---:|---|
+| `+0x00` | `0x02002E74` | `4 B` | `table[0]` pointer to `svc_stub` (`0x02002E78`) for ROM SVC dispatcher (`0x000369B4`). |
+| `+0x04` | `0x02002E78` | `48 B` | `svc_stub` (ARM, 0 literals): sets CD buffer byte pointer `0x03600089 = 0x24` (`raw+0x24` = `user+0x0C` in `LBA 4`), reads `"ce"` from `"Licensed  by"` via `0x03600034/35` → PS1 (`r0 = 1`) vs. PS2 CD (`r0 = 0`), returns to `0x0000BB2E`. |
+| `+0x34` | `0x02002EA8` | `132 B` | `sender_entry` (Thumb): `LID_GUARD` (`0x02000224` bit 6), `S41_CMD` filter (`0x02000101`), Task 3 `r4` Reset detection, stock `S41` setup (`offset=0x20, blocks=8`), 116-byte stream to IOP `stage1` (`BUSY` clear + `PACE=2`), and 32-byte ReadKey RAM latch copy. |
+
+---
+
+## 3. ReadKey RAM Latch (`install_latch328[32]`, NVM words `328..343`)
+
+- Loaded by MechaCon boot (`0x45A6`) into RAM `0x02001650..0x0200166F` (both 16-byte blocks pass mode-0 checksum `0x00`).
+- Copied by `sender_entry` into `0x020018F8..0x02001917` (ReadKey table entries 1 & 2, key prefix `B3 69 91 39 ED`), persisting across IOP resets.
+
+---
+
+## 4. IOP / EE Window `B2..B9` (`install_window[128]`, NVM words `360..399` + `256..279`)
+
+- All 8 × 16-byte blocks pass MechaCon mode-0 checksum (`byte[15] == sum(byte[0..14]) & 0xFF`).
+- Active OSD/RGB words (`344..359`), DVD-Player settings (`280..327`), and factory calibration (`0..255`) are untouched.
+
+| Block | Offset | Contents |
+|---|---|---|
+| `B2` | `+0x00` | `xfer[0]`: SIF DMA descriptor (`0x001E0078` → EE `0x002024D0`, 16 B, `OSDSYS checkDVDKey`). |
+| `B3` | `+0x10` | `xfer[1]`: SIF DMA descriptor (`0x001E0068` → EE `0x00202D60`, 16 B, `OSDSYS title-ID bypass`). |
+| `B4` | `+0x20` | `_entry` (`lui $a0, 0xA01E; j 0x00016FC8; addi $a1, $zero, 2` → `sceSifSetDma`) + `4 B` free. |
+| `B5` | `+0x30` | `4 B` free + `stage1[0..2]` (starts at exact RAM `0x020016C4`). |
+| `B6..B7` | `+0x40..+0x5F` | `stage1[3..10]`: reads `8 × 16 B` (`B2..B9`) via `SCMD 0x41` into IOP `0x001E0000` and registers `_entry`. |
+| `B8` | `+0x60` | `stage1[11..12]` + `blk1[0..1]` (`0x00202D60` patch). |
+| `B9` | `+0x70` | `blk1[2..3]` (`b 0x202D80; nop`) + `blk0` (`jr $ra; li $v0, 0` for `0x002024D0`). |
