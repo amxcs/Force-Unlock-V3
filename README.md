@@ -7,6 +7,7 @@ A permanent MechaCon NVM patch and GUI installer for the PlayStation 2 that unlo
 ## Compatibility
 
 > **Supported & Hardware-Verified:**
+> - **MechaCon 6.06** (`06.06` / `2005-04-27 09:17`) — **`SCPH-7500x`** (BIOS 2.20)
 > - **MechaCon 6.10** (`06.0b` / `2006-03-29 06:48`) — **`SCPH-7700x`** (BIOS 2.20)
 > - **MechaCon 6.12** (`06.0c` / `2007-01-29 03:47`) — **`SCPH-9000x`** (BIOS 2.30)
 >

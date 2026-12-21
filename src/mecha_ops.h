@@ -10,7 +10,7 @@ typedef enum {
 
 typedef struct {
     int rpc_ok;
-    int supported;          /* 1 = MechaCon 6.10 (7700x), 2 = MechaCon 6.12 (9000x) */
+    int supported;          /* 1 = 6.10 (7700x), 2 = 6.12 (9000x), 3 = 6.06 (7500x) */
     unsigned char ver_hi;
     unsigned char ver_lo;
     unsigned serial;        /* 24-bit console serial from NVM words 250..251 (0x1F4..0x1F6) */
