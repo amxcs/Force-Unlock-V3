@@ -14,6 +14,8 @@ A permanent MechaCon NVM patch and GUI installer for the PlayStation 2 that unlo
 > - **MechaCon 6.12** (`06.0c` / `2007-01-29 03:47`) — **`SCPH-9000x`** (BIOS 2.20 / 2.30)
 >
 > The installer automatically detects the console's MechaCon version and build date and refuses to write to unsupported revisions.
+>
+> **Testing Note:** I have personally tested Force Unlock V3 only on **PAL** consoles (`SCPH-70004`, `75004`, `77004`, `90004`). If you run into an incompatibility on another region or model (e.g., NTSC-U/C or NTSC-J), I cannot reliably debug or fix it without having the hardware in hand — if you want support for a specific revision or region, feel free to reach out to send a console by mail for testing.
 
 ## Features
 
