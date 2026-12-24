@@ -7,6 +7,7 @@ A permanent MechaCon NVM patch and GUI installer for the PlayStation 2 that unlo
 ## Compatibility
 
 > **Supported & Hardware-Verified:**
+> - **MechaCon 6.00** (`06.00`/`06.01` / `2004-06-21 09:53`) — **`SCPH-7000x`** (BIOS 2.00E)
 > - **MechaCon 6.06** (`06.06` / `2005-04-27 09:17`) — **`SCPH-7500x`** (BIOS 2.20)
 > - **MechaCon 6.10** (`06.0b` / `2006-03-29 06:48`) — **`SCPH-7700x`** (BIOS 2.20)
 > - **MechaCon 6.12** (`06.0c` / `2007-01-29 03:47`) — **`SCPH-9000x`** (BIOS 2.30)
@@ -44,7 +45,8 @@ Unlocks direct playback and booting from the **stock PS2 Browser**:
 - Run **Step 1 (Unlock)** → **unplug AC power** → launch `ForceUnlockV3.elf` → select **Restore Original NVM** → **unplug AC power**.
 
 ## Known Limitations
-- If **Skip Logo** is toggled **OFF**, the **PlayStation 2** boot logo on burned PS2 discs may appear scrambled due to retail CDVD key register hardware restrictions (games still load normally). Leaving **Skip Logo: ON** (default) avoids this completely.
+- If **Skip Logo** is toggled **OFF** (`6.06`/`6.10`/`6.12`), the **PlayStation 2** boot logo on burned PS2 discs may appear scrambled due to retail CDVD key register hardware restrictions (games still load normally). Leaving **Skip Logo: ON** (default) avoids this completely. On **MechaCon 6.00 (`SCPH-7000x`, BIOS 2.00E)**, Skip Logo is always active.
+- **Cross-region PS1 on `SCPH-7000x` (`6.00`):** `SCPH-7000x` uses a real R3000A IOP in hardware PS1 mode, whose PS1 BIOS checks the disc's LBA 4 license string against the console region. Same-region burned PS1 discs boot directly from the stock browser; out-of-region PS1 discs require either LBA 4 region-patching before burning or launching via a PS1 loader such as DKWDRV.
 - **Factory Sony NVM patches:** Dragon MechaCon hardware provides only 4 ROM patch slots, all of which are used by Force Unlock V3. On revisions that ship with factory Sony ROM patches in NVM words `400..511` (e.g. `6.10`, `6.00`, `6.02`), installing Force Unlock V3 overwrites those factory patches. You can restore them 100% identically at any time using **Restore Original NVM** and your USB backup.
 
 ## Building from Source

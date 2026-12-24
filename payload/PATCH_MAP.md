@@ -1,6 +1,7 @@
-# Force Unlock V3 — MechaCon 6.06, 6.10 & 6.12 Patch Map
+# Force Unlock V3 — MechaCon 6.00, 6.06, 6.10 & 6.12 Patch Map
 
-The installer embeds payloads for three hardware-verified targets:
+The installer embeds payloads for four hardware-verified targets:
+- **MechaCon 6.00** (`06.00`/`06.01` / `2004-06-21 09:53`) + **BIOS 2.00E** (`SCPH-7000x`) — `src/blobs_600.h`, `payload/body600.S`
 - **MechaCon 6.06** (`06.06` / `2005-04-27 09:17`) + **BIOS 2.20** (`SCPH-7500x`) — `src/blobs_606.h`, `payload/body606.S`
 - **MechaCon 6.10** (`06.0b` / `2006-03-29 06:48`) + **BIOS 2.20** (`SCPH-7700x`) — `src/install_blobs.h`, `payload/body.S`
 - **MechaCon 6.12** (`06.0c` / `2007-01-29 03:47`) + **BIOS 2.30** (`SCPH-9000x`) — `src/blobs_612.h`, `payload/body612.S`
@@ -12,6 +13,17 @@ All `OSDCNF` IOP modules and `OSDSYS` patch targets (`0x002024D0`, `0x00202D60`)
 ## 1. Hardware ROM Patch Slots (Header of `install_container[224]`, NVM words `400..511`)
 
 MechaCon decrypts the 224-byte DES-ECB container on boot, loads the 4 hardware ROM patch slots below, and places the 184-byte body in RAM (`0x02002E74` on `6.06`/`6.10`, `0x02002F48` on `6.12`).
+
+### MechaCon 6.00 (`SCPH-7000x`, BIOS 2.00E)
+
+| Slot | ROM Address | Patch Word (LE) | Disassembly | Purpose |
+|---:|---|---|---|---|
+| **0** | `0x00035DA8` | `0x02002E61` | `sender_entry \| 1` | Redirects `SCMD 0x41` (`ReadConfig`) to `sender_entry` in `body600.S` (Thumb, exact 17 cyc/B split-loop). |
+| **1** | `0x00004E80` | `0xE7DBD00F` | `beq #0x4EA2; b #0x4E3C` | DVD vs. DVD-Video unlock: non-DVD-Video branches to `0x4E3C` (sets `0x020000FB` bit 1 for the N-cmd `0x0C` ReadKey latch path). |
+| **2** | `0x0000B414` | `0x90092001` | `movs r0, #1; str r0, [sp, #0x24]` | CD classifier: reads `LBA 1` (`0x00` on PS1 CD, `0x8D` on PS2 CD) instead of `LBA 14`. |
+| **3** | `0x0000B49C` | `0xDF00E7F1` | `b 0xB482; svc #0` | CD classifier: invokes `svc #0` at `0x0000B49E` → `table[0]` (`0x02002E4C`) → 16-B `svc_stub` (`0x02002E50`, checks `r1 != 0` → `movne r7, #1`). |
+
+On `MechaCon 6.00`, `BODY_BASE = 0x02002E4C`, `S41_CMD = 0x02001C1C`, `WINDOW = 0x0200165C`, `LATCH328 = 0x0200163C`, `ReadKey = 0x02001890` (`+0x10 = 0x020018A0`), and `install_window_600[128]` targets `OSDSYS 2.00E` (`0x002024C0` `checkDVDKey` and `0x00202CD0` direct `LoadExecPS2(BOOT2, 0, NULL)`).
 
 ### MechaCon 6.06 (`SCPH-7500x`)
 

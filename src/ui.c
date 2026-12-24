@@ -324,7 +324,7 @@ static void draw_shell_frame(void) {
     draw_header_badge(34, 27);
     draw_text(g_face_disp, 19, 80, 42, COL_TEXT, "FORCE UNLOCK V3");
     draw_text(g_face_med, 10, 80, 58, COL_MUTED,
-              "Supported: MechaCon 6.06 (7500x), 6.10 (7700x), 6.12 (9000x)");
+              "Supported: MechaCon 6.00 (7000x), 6.06 (7500x), 6.10 (7700x), 6.12 (9000x)");
 
     /* Top-right status pill */
     uint32_t pill_bg = COL_OK_BG, pill_bd = COL_OK_BD, pill_fg = COL_OK_FG;
@@ -337,9 +337,9 @@ static void draw_shell_frame(void) {
     } else if (!g_st.supported) {
         pill_bg = COL_CRIT_BG; pill_bd = COL_CRIT_BD; pill_fg = COL_CRIT_FG;
         snprintf(l1, sizeof(l1), "MechaCon %02x.%02x \xc2\xb7 UNSUPPORTED", g_st.ver_hi, g_st.ver_lo);
-        snprintf(l2, sizeof(l2), "Requires MechaCon 6.06, 6.10 or 6.12");
+        snprintf(l2, sizeof(l2), "Requires MechaCon 6.00, 6.06, 6.10 or 6.12");
     } else {
-        const char *mc_ver = (g_st.supported == 3) ? "6.06" : ((g_st.supported == 2) ? "6.12" : "6.10");
+        const char *mc_ver = (g_st.supported == 4) ? "6.00" : ((g_st.supported == 3) ? "6.06" : ((g_st.supported == 2) ? "6.12" : "6.10"));
         const char *st_lbl = NULL;
         if (g_st.state == MC_STATE_INSTALLED_288) st_lbl = "Installed V3";
         else if (g_st.state == MC_STATE_UNLOCKED) st_lbl = "Unlocked";
@@ -459,7 +459,7 @@ static void draw_confirm_modal(void) {
 
     char l1[128], l2[128], l3[128];
 
-    const char *mc_ver = (g_st.supported == 3) ? "6.06" : ((g_st.supported == 2) ? "6.12" : "6.10");
+    const char *mc_ver = (g_st.supported == 4) ? "6.00" : ((g_st.supported == 3) ? "6.06" : ((g_st.supported == 2) ? "6.12" : "6.10"));
     if (g_pending_act == ACT_UNLOCK) {
         draw_text(g_face_disp, 16, 102, 144, COL_TEXT, "STEP 1: FULL BACKUP + UNLOCK");
         snprintf(l1, sizeof(l1), "Target: MechaCon %s (%02x.%02x) \xc2\xb7 USB: %s",
@@ -617,7 +617,7 @@ int ui_init(void) {
     g_gs->Interlace = GS_INTERLACED;
     g_gs->Field = GS_FIELD;
     g_gs->Width = 640;
-    g_gs->Height = 448;
+    g_gs->Height = (g_gs->Mode == GS_MODE_PAL) ? 512 : 448;
     g_gs->PSM = GS_PSM_CT24;
     g_gs->PSMZ = GS_PSMZ_16S;
     g_gs->ZBuffering = GS_SETTING_OFF;
@@ -689,7 +689,7 @@ void ui_run(void) {
                              "Detected: %02x.%02x (%s)", g_st.ver_hi, g_st.ver_lo,
                              g_st.date_str[0] ? g_st.date_str : "unknown");
                     snprintf(g_res_line2, sizeof(g_res_line2),
-                             "Supports MechaCon 6.06 (7500x), 6.10 (7700x) & 6.12 (9000x).");
+                             "Supports MechaCon 6.00 (7000x), 6.06 (7500x), 6.10 (7700x) & 6.12 (9000x).");
                     redraw_now();
                 } else if (!g_st.usb_ok) {
                     g_screen = SCR_RESULT;
