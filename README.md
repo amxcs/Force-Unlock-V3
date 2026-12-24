@@ -10,7 +10,8 @@ A permanent MechaCon NVM patch and GUI installer for the PlayStation 2 that unlo
 > - **MechaCon 6.00** (`06.00`/`06.01` / `2004-06-21 09:53`) — **`SCPH-7000x`** (BIOS 2.00E)
 > - **MechaCon 6.06** (`06.06` / `2005-04-27 09:17`) — **`SCPH-7500x`** (BIOS 2.20)
 > - **MechaCon 6.10** (`06.0b` / `2006-03-29 06:48`) — **`SCPH-7700x`** (BIOS 2.20)
-> - **MechaCon 6.12** (`06.0c` / `2007-01-29 03:47`) — **`SCPH-9000x`** (BIOS 2.30)
+> - **MechaCon 6.12** (`06.0c` / `2007-01-29 03:47`) — **`SCPH-7900x`** (BIOS 2.20)
+> - **MechaCon 6.12** (`06.0c` / `2007-01-29 03:47`) — **`SCPH-9000x`** (BIOS 2.20 / 2.30)
 >
 > The installer automatically detects the console's MechaCon version and build date and refuses to write to unsupported revisions.
 
