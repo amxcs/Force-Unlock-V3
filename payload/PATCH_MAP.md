@@ -3,7 +3,7 @@
 The installer embeds payloads for four hardware-verified targets:
 - **MechaCon 6.00** (`06.00`/`06.01` / `2004-06-21 09:53`) + **BIOS 2.00E** (`SCPH-7000x`) — `src/blobs_600.h`, `payload/body600.S`
 - **MechaCon 6.06** (`06.06` / `2005-04-27 09:17`) + **BIOS 2.20** (`SCPH-7500x`) — `src/blobs_606.h`, `payload/body606.S`
-- **MechaCon 6.10** (`06.0b` / `2006-03-29 06:48`) + **BIOS 2.20** (`SCPH-7700x`) — `src/install_blobs.h`, `payload/body.S`
+- **MechaCon 6.10** (`06.0b` / `2006-03-29 06:48`) + **BIOS 2.20** (`SCPH-7700x`) — `src/install_blobs.h`, `payload/body610.S`
 - **MechaCon 6.12** (`06.0c` / `2007-01-29 03:47`) + **BIOS 2.20** (`SCPH-7900x`) / **BIOS 2.20 & 2.30** (`SCPH-9000x`) — `src/blobs_612.h`, `payload/body612.S`
 
 All `OSDCNF` IOP modules and `OSDSYS` patch targets (`0x002024D0`, `0x00202D60`) are identical across these BIOS revisions, so `install_window[128]`, `install_window_skiplogo[128]`, and `install_latch328[32]` are shared. `MechaCon 6.06` uses the exact same RAM addresses as `6.10` (only `STOCK_S41 = 0x000143D1` and the 4 ROM slot addresses differ). On `MechaCon 6.12`, MechaCon RAM addresses are shifted by `+0xD4` relative to `6.10` (`BODY_BASE = 0x02002F48`, `S41_CMD = 0x02001D48`, `WINDOW = 0x02001744`, `LATCH328 = 0x02001724`, `ReadKey = 0x020019BC`).
@@ -29,38 +29,38 @@ On `MechaCon 6.00`, `BODY_BASE = 0x02002E4C`, `S41_CMD = 0x02001C1C`, `WINDOW = 
 
 | Slot | ROM Address | Patch Word (LE) | Disassembly | Purpose |
 |---:|---|---|---|---|
-| **0** | `0x00037190` | `0x02002EA9` | `sender_entry \| 1` | Redirects `SCMD 0x41` (`ReadConfig`) to `sender_entry` in `body606.S` (Thumb). |
+| **0** | `0x00037190` | `0x02002E99` | `sender_entry \| 1` | Redirects `SCMD 0x41` (`ReadConfig`) to `sender_entry` in `body606.S` (Thumb). |
 | **1** | `0x00004ED0` | `0xE7A8BC01` | `pop {r0}; b #0x4E26` | DVD vs. DVD-Video unlock (0 B in `body606.S`): `r0 == 0/1` still take stock paths; non-DVD-Video branches to `0x4E26`. |
 | **2** | `0x0000B9AC` | `0x90092004` | `movs r0, #4; str r0, [sp, #0x24]` | CD classifier: reads `LBA 4` instead of `LBA 14`. |
-| **3** | `0x0000BA3C` | `0xDF00E7F1` | `b 0xBA22; svc #0` | CD classifier: invokes `svc #0` at `0x0000BA3E` → `table[0]` (`0x02002E74`) → `svc_stub` (`0x02002E78`). |
+| **3** | `0x0000BA40` | `0xAB00DF00` | `svc #0; add r3, sp, #0` | CD classifier (Variant B1): invokes `svc #0` at `0x0000BA40` right after `ldr r0, =0x03600030` → `svc_stub` (`0x02002E78`). |
 
 ### MechaCon 6.10 (`SCPH-7700x`)
 
 | Slot | ROM Address | Patch Word (LE) | Disassembly | Purpose |
 |---:|---|---|---|---|
-| **0** | `0x00037204` | `0x02002EA9` | `sender_entry \| 1` | Redirects `SCMD 0x41` (`ReadConfig`) to `sender_entry` in `body.S` (Thumb). |
-| **1** | `0x00004EF4` | `0xE7A8BC01` | `pop {r0}; b #0x4E4A` | DVD vs. DVD-Video unlock (0 B in `body.S`): `r0 == 0/1` (DVD-Video / FreeDVDBoot) still take stock paths `0x4EFC`/`0x4F10`; non-DVD-Video branches to `0x4E4A`. |
+| **0** | `0x00037204` | `0x02002E99` | `sender_entry \| 1` | Redirects `SCMD 0x41` (`ReadConfig`) to `sender_entry` in `body610.S` (Thumb). |
+| **1** | `0x00004EF4` | `0xE7A8BC01` | `pop {r0}; b #0x4E4A` | DVD vs. DVD-Video unlock (0 B in `body610.S`): `r0 == 0/1` (DVD-Video / FreeDVDBoot) still take stock paths `0x4EFC`/`0x4F10`; non-DVD-Video branches to `0x4E4A`. |
 | **2** | `0x0000BA10` | `0x90092004` | `movs r0, #4; str r0, [sp, #0x24]` | CD classifier: reads `LBA 4` instead of `LBA 14`. |
-| **3** | `0x0000BAA0` | `0xDF00E7F1` | `b 0xBA86; svc #0` | CD classifier: invokes `svc #0` at `0x0000BAA2` → `table[0]` (`0x02002E74`) → `svc_stub` (`0x02002E78`). |
+| **3** | `0x0000BAA4` | `0xAB00DF00` | `svc #0; add r3, sp, #0` | CD classifier (Variant B1): invokes `svc #0` at `0x0000BAA4` right after `ldr r0, =0x03600030` → `svc_stub` (`0x02002E78`). |
 
-### MechaCon 6.12 (`SCPH-9000x`)
+### MechaCon 6.12 (`SCPH-7900x` / `SCPH-9000x`)
 
 | Slot | ROM Address | Patch Word (LE) | Disassembly | Purpose |
 |---:|---|---|---|---|
-| **0** | `0x00038028` | `0x02002F7D` | `sender_entry \| 1` | Redirects `SCMD 0x41` (`ReadConfig`) to `sender_entry` in `body612.S` (Thumb). |
+| **0** | `0x00038028` | `0x02002F6D` | `sender_entry \| 1` | Redirects `SCMD 0x41` (`ReadConfig`) to `sender_entry` in `body612.S` (Thumb). |
 | **1** | `0x00004ECC` | `0xE7A8BC01` | `pop {r0}; b #0x4E22` | DVD vs. DVD-Video unlock (0 B in `body612.S`): `r0 == 0/1` still take stock paths; non-DVD-Video branches to `0x4E22`. |
 | **2** | `0x0000B9A0` | `0x90092004` | `movs r0, #4; str r0, [sp, #0x24]` | CD classifier: reads `LBA 4` instead of `LBA 14`. |
-| **3** | `0x0000BA30` | `0xDF00E7F1` | `b 0xBA16; svc #0` | CD classifier: invokes `svc #0` at `0x0000BA32` → `table[0]` (`0x02002F48`) → `svc_stub` (`0x02002F4C`). |
+| **3** | `0x0000BA34` | `0xAB00DF00` | `svc #0; add r3, sp, #0` | CD classifier (Variant B1): invokes `svc #0` at `0x0000BA34` right after `ldr r0, =0x03600030` → `svc_stub` (`0x02002F4C`). |
 
 ---
 
-## 2. Container Body (`payload/body.S`, `184 / 184 B` at `0x02002E74`)
+## 2. Container Body (`payload/body610.S`, `164 / 184 B` Variant B1 at `0x02002E74`)
 
 | Offset | RAM Address | Size | Component |
 |---|---|---:|---|
 | `+0x00` | `0x02002E74` | `4 B` | `table[0]` pointer to `svc_stub` (`0x02002E78`) for ROM SVC dispatcher (`0x000369B4`). |
-| `+0x04` | `0x02002E78` | `48 B` | `svc_stub` (ARM, 0 literals): sets CD buffer byte pointer `0x03600089 = 0x24` (`raw+0x24` = `user+0x0C` in `LBA 4`), reads `"ce"` from `"Licensed  by"` via `0x03600034/35` → PS1 (`r0 = 1`) vs. PS2 CD (`r0 = 0`), returns to `0x0000BB2E`. |
-| `+0x34` | `0x02002EA8` | `132 B` | `sender_entry` (Thumb): `LID_GUARD` (`0x02000224` bit 6), `S41_CMD` filter (`0x02000101`), Task 3 `r4` Reset detection, stock `S41` setup (`offset=0x20, blocks=8`), 116-byte stream to IOP `stage1` (`BUSY` clear + `PACE=2`), and 32-byte ReadKey RAM latch copy. |
+| `+0x04` | `0x02002E78` | `32 B` | `svc_stub` (ARM, 8 insns, 15 cyc): `ldr r1, [sp], #52` reuses caller `r0 = 0x03600030` and reclaims `sp_svc`; sets `0x03600089 = 0x24` (`LBA 4` `"ce"`), reads 16-bit `ldrh r0, [r1, #4]` (`0x6365`), `movne r7, #0`, fused atomic Thumb return `adds pc, lr, #0x88` → `0x0000BB2E`. |
+| `+0x24` | `0x02002E98` | `128 B` | `sender_entry` (Thumb, `108 B` code + `20 B` pool): `S41_CMD` filter (`0x02000101`), derived `LID_WORD` (`MAGIC_INIT + 0xFF + 0x24`), Task 3 `r4` Reset detection, stock `S41` setup (`offset=0x20, blocks=8`), 116-byte stream to IOP `stage1` (`BUSY` clear + `PACE=2`), and 32-byte ReadKey RAM latch copy. |
 
 ---
 

@@ -43,7 +43,7 @@ font_mono.c: fonts/IBMPlexMono-Medium.ttf
 	$(PS2SDK)/bin/bin2c $< $@ $*_irx
 
 mecha_ops.o: protocol.h install_blobs.h blobs_606.h blobs_612.h blobs_600.h blobs_skiplogo.h mecha_ops.h
-ui.o: ui.h mecha_ops.h pad.h
+ui.o: ui.h fu_logo.h mecha_ops.h pad.h
 
 clean:
 	rm -f $(EE_BIN) $(EE_OBJS) font_disp.c font_med.c font_semi.c font_mono.c \

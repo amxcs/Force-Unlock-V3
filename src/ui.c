@@ -1,4 +1,5 @@
 #include "ui.h"
+#include "fu_logo.h"
 
 #include <dmaKit.h>
 #include <ft2build.h>
@@ -25,30 +26,32 @@ extern unsigned int size_font_disp, size_font_med, size_font_semi, size_font_mon
     (0xff000000u | ((uint32_t)(b) << 16) | ((uint32_t)(g) << 8) | (uint32_t)(r))
 #define C_HEX(rgb) C_RGBA(((rgb) >> 16) & 0xffu, ((rgb) >> 8) & 0xffu, (rgb) & 0xffu)
 
-#define COL_OUTER    C_HEX(0xe5e9f0)
-#define COL_SHELL    C_HEX(0xf5f7fa)
-#define COL_WHITE    C_HEX(0xffffff)
-#define COL_FOOTER   C_HEX(0xf8fafc)
-#define COL_LINE     C_HEX(0xd6dde8)
-#define COL_SHADOW   C_HEX(0xd0d7e3)
-#define COL_ACCENT   C_HEX(0x2563eb)
-#define COL_SEL_BG   C_HEX(0xedf4ff)
-#define COL_TEXT     C_HEX(0x111827)
-#define COL_MUTED    C_HEX(0x5c687a)
-#define COL_BADGE_BG C_HEX(0xe8edf5)
-#define COL_BLUE_BG  C_HEX(0xdbeafe)
-#define COL_BLUE_FG  C_HEX(0x1d4ed8)
-#define COL_OK_BG    C_HEX(0xecf8f0)
-#define COL_OK_BD    C_HEX(0x9bd3ae)
-#define COL_OK_FG    C_HEX(0x15803d)
-#define COL_WARN_BG  C_HEX(0xfef3c7)
-#define COL_WARN_BD  C_HEX(0xf59e0b)
-#define COL_WARN_FG  C_HEX(0xb45309)
-#define COL_CRIT_BG  C_HEX(0xfdecec)
-#define COL_CRIT_BD  C_HEX(0xfca5a5)
-#define COL_CRIT_FG  C_HEX(0xdc2626)
-#define COL_PURP_BG  C_HEX(0xf3e8ff)
-#define COL_PURP_FG  C_HEX(0x7c3aed)
+/* PS1 Dark Gray theme (CRT-friendly low-flicker palette) */
+#define COL_OUTER    C_HEX(0x1c1d20)
+#define COL_SHELL    C_HEX(0x25272b)
+#define COL_CARD     C_HEX(0x2f3238)
+#define COL_WHITE    C_HEX(0xf8fafc)
+#define COL_FOOTER   C_HEX(0x212327)
+#define COL_LINE     C_HEX(0x454952)
+#define COL_SHADOW   C_HEX(0x141517)
+#define COL_ACCENT   C_HEX(0x4c8bf5)
+#define COL_SEL_BG   C_HEX(0x343c4d)
+#define COL_TEXT     C_HEX(0xe8eaed)
+#define COL_MUTED    C_HEX(0xa2a7b0)
+#define COL_BADGE_BG C_HEX(0x393d45)
+#define COL_BLUE_BG  C_HEX(0x24344f)
+#define COL_BLUE_FG  C_HEX(0x7db0ff)
+#define COL_OK_BG    C_HEX(0x1a3326)
+#define COL_OK_BD    C_HEX(0x337d57)
+#define COL_OK_FG    C_HEX(0x5ce091)
+#define COL_WARN_BG  C_HEX(0x382b15)
+#define COL_WARN_BD  C_HEX(0xa67c26)
+#define COL_WARN_FG  C_HEX(0xfcc842)
+#define COL_CRIT_BG  C_HEX(0x3b1f24)
+#define COL_CRIT_BD  C_HEX(0xa13d4a)
+#define COL_CRIT_FG  C_HEX(0xf87c7c)
+#define COL_PURP_BG  C_HEX(0x2f2547)
+#define COL_PURP_FG  C_HEX(0xc592ff)
 
 typedef enum {
     SCR_MENU = 0,
@@ -274,37 +277,43 @@ static void draw_pill(int x, int y, int h, uint32_t bg, uint32_t fg, const char 
 }
 
 static void draw_btn_icon(int x, int y, char type) {
-    uint32_t bg = COL_BLUE_BG, fg = COL_ACCENT;
-    if (type == 'T') { bg = COL_OK_BG; fg = COL_OK_FG; }
-    else if (type == 'S') { bg = COL_PURP_BG; fg = COL_PURP_FG; }
-    else if (type == 'O') { bg = COL_CRIT_BG; fg = COL_CRIT_FG; }
+    /* DualShock 2 dark circular face button with authentic PlayStation symbol colors */
+    uint32_t fg = C_RGBA(0x6D, 0xA8, 0xFF);        /* Cross: PS Blue */
+    if (type == 'S')      fg = C_RGBA(0xF0, 0x7A, 0xA8); /* Square: PS Pink */
+    else if (type == 'O') fg = C_RGBA(0xF2, 0x64, 0x64); /* Circle: PS Red */
+    else if (type == 'T') fg = C_RGBA(0x40, 0xD4, 0x9A); /* Triangle: PS Green */
 
-    fill_round_rect(x, y, 18, 18, 5, bg);
-    stroke_round_rect(x, y, 18, 18, 5, 1, COL_LINE);
     int cx = x + 9, cy = y + 9;
+    draw_circle(cx, cy, 10, C_RGBA(0x16, 0x19, 0x20));
+    draw_circle(cx, cy, 9,  C_RGBA(0x28, 0x2C, 0x36));
     if (type == 'X') {
-        draw_line_thick(cx - 3, cy - 3, cx + 3, cy + 3, 2, fg);
-        draw_line_thick(cx + 3, cy - 3, cx - 3, cy + 3, 2, fg);
+        draw_line_thick(cx - 4, cy - 4, cx + 4, cy + 4, 1, fg);
+        draw_line_thick(cx + 4, cy - 4, cx - 4, cy + 4, 1, fg);
     } else if (type == 'T') {
         draw_line_thick(cx, cy - 4, cx - 4, cy + 3, 1, fg);
         draw_line_thick(cx, cy - 4, cx + 4, cy + 3, 1, fg);
         draw_line_thick(cx - 4, cy + 3, cx + 4, cy + 3, 1, fg);
     } else if (type == 'S') {
-        stroke_round_rect(cx - 4, cy - 4, 8, 8, 1, 1, fg);
+        stroke_round_rect(cx - 4, cy - 4, 9, 9, 1, 1, fg);
     } else {
-        for (int dy = -4; dy <= 4; dy++)
-            for (int dx = -4; dx <= 4; dx++) {
+        for (int dy = -5; dy <= 5; dy++)
+            for (int dx = -5; dx <= 5; dx++) {
                 int d2 = dx * dx + dy * dy;
-                if (d2 >= 8 && d2 <= 18) put_px(cx + dx, cy + dy, fg, 255);
+                if (d2 >= 16 && d2 <= 25) put_px(cx + dx, cy + dy, fg, 255);
             }
     }
 }
 
-/* Geometric MechaCon chip badge (36x36) */
-static void draw_header_badge(int x, int y) {
-    fill_round_rect(x, y, 36, 36, 9, COL_ACCENT);
-    stroke_round_rect(x + 7, y + 7, 22, 22, 4, 2, COL_WHITE);
-    draw_text_centered(g_face_disp, 11, x + 18, y + 22, COL_WHITE, "MC");
+/* PlayStation-style 3D isometric FU logo (44x44 RGBA) */
+static void draw_header_logo(int x, int y) {
+    for (unsigned py = 0; py < FU_LOGO_H; py++) {
+        for (unsigned px = 0; px < FU_LOGO_W; px++) {
+            const unsigned char *p = fu_logo_rgba + (py * FU_LOGO_W + px) * 4u;
+            uint8_t a = p[3];
+            if (a)
+                put_px(x + (int)px, y + (int)py, C_RGBA(p[0], p[1], p[2]), a);
+        }
+    }
 }
 
 /* ---------- Shell & Screens ---------- */
@@ -316,15 +325,15 @@ static void draw_shell_frame(void) {
     fill_round_rect(18, 12, 604, 422, 14, COL_SHELL);
     stroke_round_rect(18, 12, 604, 422, 14, 1, COL_LINE);
 
-    /* White header band */
-    fill_round_rect(19, 13, 602, 64, 13, COL_WHITE);
-    fill_rect(19, 64, 602, 13, COL_WHITE);
+    /* Header band */
+    fill_round_rect(19, 13, 602, 64, 13, COL_CARD);
+    fill_rect(19, 64, 602, 13, COL_CARD);
     fill_rect(19, 77, 602, 1, COL_LINE);
 
-    draw_header_badge(34, 27);
-    draw_text(g_face_disp, 19, 80, 42, COL_TEXT, "FORCE UNLOCK V3");
-    draw_text(g_face_med, 10, 80, 58, COL_MUTED,
-              "Supported: MechaCon 6.00 (7000x), 6.06 (7500x), 6.10 (7700x), 6.12 (9000x)");
+    draw_header_logo(30, 23);
+    draw_text(g_face_disp, 19, 82, 42, COL_TEXT, "FORCE UNLOCK V3");
+    draw_text(g_face_med, 10, 82, 58, COL_MUTED,
+              "Supported MechaCon: 6.00, 6.06, 6.10, 6.12");
 
     /* Top-right status pill */
     uint32_t pill_bg = COL_OK_BG, pill_bd = COL_OK_BD, pill_fg = COL_OK_FG;
@@ -337,7 +346,7 @@ static void draw_shell_frame(void) {
     } else if (!g_st.supported) {
         pill_bg = COL_CRIT_BG; pill_bd = COL_CRIT_BD; pill_fg = COL_CRIT_FG;
         snprintf(l1, sizeof(l1), "MechaCon %02x.%02x \xc2\xb7 UNSUPPORTED", g_st.ver_hi, g_st.ver_lo);
-        snprintf(l2, sizeof(l2), "Requires MechaCon 6.00, 6.06, 6.10 or 6.12");
+        snprintf(l2, sizeof(l2), "Unsupported revision");
     } else {
         const char *mc_ver = (g_st.supported == 4) ? "6.00" : ((g_st.supported == 3) ? "6.06" : ((g_st.supported == 2) ? "6.12" : "6.10"));
         const char *st_lbl = NULL;
@@ -373,15 +382,12 @@ static void draw_footer_menu(void) {
     draw_btn_icon(34, fy, 'X');
     draw_text(g_face_semi, 11, 58, fy + 13, COL_TEXT, "Select");
 
-    draw_btn_icon(120, fy, 'S');
-    draw_text(g_face_semi, 11, 144, fy + 13, g_skip_logo ? COL_PURP_FG : COL_TEXT,
+    draw_btn_icon(130, fy, 'S');
+    draw_text(g_face_semi, 11, 154, fy + 13, g_skip_logo ? COL_PURP_FG : COL_TEXT,
               g_skip_logo ? "Skip Logo: ON" : "Skip Logo: OFF");
 
-    draw_btn_icon(268, fy, 'T');
-    draw_text(g_face_semi, 11, 292, fy + 13, COL_TEXT, "Refresh");
-
-    draw_btn_icon(492, fy, 'O');
-    draw_text(g_face_semi, 11, 516, fy + 13, COL_TEXT, "Exit to OSDSYS");
+    int bw = measure_text(g_face_mono, 10, FU_BUILD_STR);
+    draw_text(g_face_mono, 10, 604 - bw, fy + 13, COL_MUTED, FU_BUILD_STR);
 }
 
 static void draw_menu_screen(void) {
@@ -411,7 +417,7 @@ static void draw_menu_screen(void) {
 
         fill_round_rect(38, cy + 2, 564, 82, 10, COL_SHADOW);
         fill_round_rect(38, cy, 564, 82, 10,
-                        done1 ? COL_OK_BG : (selected ? COL_SEL_BG : COL_WHITE));
+                        done1 ? COL_OK_BG : (selected ? COL_SEL_BG : COL_CARD));
         stroke_round_rect(38, cy, 564, 82, 10, selected ? 2 : 1,
                           done1 ? COL_OK_BD : (selected ? COL_ACCENT : COL_LINE));
 
@@ -420,12 +426,12 @@ static void draw_menu_screen(void) {
 
         if (done1) {
             draw_circle(68, cy + 41, 13, COL_OK_FG);
-            draw_line_thick(62, cy + 41, 66, cy + 46, 2, COL_WHITE);
-            draw_line_thick(66, cy + 46, 75, cy + 36, 2, COL_WHITE);
+            draw_line_thick(62, cy + 41, 66, cy + 46, 2, COL_OUTER);
+            draw_line_thick(66, cy + 46, 75, cy + 36, 2, COL_OUTER);
         } else if (i == 2) {
             draw_circle(68, cy + 41, 13, selected ? COL_WARN_FG : COL_WARN_BG);
             draw_text_centered(g_face_semi, 12, 68, cy + 45,
-                               selected ? COL_WHITE : COL_WARN_FG, "R");
+                               selected ? COL_OUTER : COL_WARN_FG, "R");
         } else {
             draw_circle(68, cy + 41, 13, selected ? COL_ACCENT : COL_BADGE_BG);
             char num[2] = { (char)('1' + i), '\0' };
@@ -436,7 +442,7 @@ static void draw_menu_screen(void) {
         draw_text(g_face_semi, 15, 96, cy + 34, done1 ? COL_OK_FG : COL_TEXT, titles[i]);
         int tw = measure_text(g_face_semi, 15, titles[i]);
         const char *badge_txt = done1 ? "Completed" : (i == 1 ? (g_skip_logo ? "Skip PS2LOGO: ON" : "Skip PS2LOGO: OFF") : badges[i]);
-        uint32_t bbg = done1 ? COL_WHITE : ((i == 2) ? COL_WARN_BG : ((i == 1) ? COL_OK_BG : COL_BLUE_BG));
+        uint32_t bbg = done1 ? COL_CARD : ((i == 2) ? COL_WARN_BG : ((i == 1) ? COL_OK_BG : COL_BLUE_BG));
         uint32_t bfg = done1 ? COL_OK_FG : ((i == 2) ? COL_WARN_FG : ((i == 1) ? COL_OK_FG : COL_BLUE_FG));
         draw_pill(96 + tw + 12, cy + 18, 19, bbg, bfg, badge_txt);
 
@@ -451,38 +457,38 @@ static void draw_menu_screen(void) {
 
 static void draw_confirm_modal(void) {
     draw_menu_screen();
-    fill_rect_alpha(18, 12, 604, 422, COL_TEXT, 110);
+    fill_rect_alpha(18, 12, 604, 422, C_HEX(0x000000), 145);
 
     fill_round_rect(76, 112, 488, 224, 12, COL_SHADOW);
-    fill_round_rect(76, 110, 488, 224, 12, COL_WHITE);
+    fill_round_rect(76, 110, 488, 224, 12, COL_CARD);
     stroke_round_rect(76, 110, 488, 224, 12, 1, COL_LINE);
 
-    char l1[128], l2[128], l3[128];
+    char l1[128] = "", l2[128] = "", l3[128] = "";
 
-    const char *mc_ver = (g_st.supported == 4) ? "6.00" : ((g_st.supported == 3) ? "6.06" : ((g_st.supported == 2) ? "6.12" : "6.10"));
     if (g_pending_act == ACT_UNLOCK) {
         draw_text(g_face_disp, 16, 102, 144, COL_TEXT, "STEP 1: FULL BACKUP + UNLOCK");
-        snprintf(l1, sizeof(l1), "Target: MechaCon %s (%02x.%02x) \xc2\xb7 USB: %s",
-                 mc_ver, g_st.ver_hi, g_st.ver_lo, g_st.usb_root);
         snprintf(l2, sizeof(l2), "Saves 1024-B %s & unlocks WriteNVM.", g_st.default_backup_name);
         snprintf(l3, sizeof(l3), "After completion: UNPLUG AC POWER (COLD), then run Step 2.");
     } else if (g_pending_act == ACT_INSTALL) {
         draw_text(g_face_disp, 16, 102, 144, COL_TEXT, "STEP 2: INSTALL FORCE UNLOCK V3");
-        snprintf(l1, sizeof(l1), "Target: MechaCon %s (%02x.%02x) \xc2\xb7 Skip PS2LOGO: %s",
-                 mc_ver, g_st.ver_hi, g_st.ver_lo, g_skip_logo ? "ON" : "OFF");
+        snprintf(l1, sizeof(l1), "Skip PS2LOGO: %s",
+                 (g_st.supported == 4 || g_skip_logo) ? "ON" : "OFF");
         snprintf(l2, sizeof(l2), "Writes 400..511, 328..343, 360..399, 256..279.");
-        snprintf(l3, sizeof(l3), "Requires Step 1 (Unlock) + COLD power cycle first!");
+        if (g_st.state != MC_STATE_UNLOCKED)
+            snprintf(l3, sizeof(l3), "Requires Step 1 (Unlock) + COLD power cycle first!");
     } else {
         draw_text(g_face_disp, 16, 102, 144, COL_TEXT, "CONFIRM FULL ORIGINAL NVM RESTORE");
         snprintf(l1, sizeof(l1), "Source: %s%s (1024 B)",
                  g_st.usb_root, g_st.has_backup ? g_st.backup_name : "MISSING");
         snprintf(l2, sizeof(l2), "Reverts 400..511 and restores 256..279, 328..343, 360..399.");
-        snprintf(l3, sizeof(l3), "If WriteNVM is locked, run Step 1 + COLD power cycle first.");
+        if (g_st.state != MC_STATE_UNLOCKED)
+            snprintf(l3, sizeof(l3), "If WriteNVM is locked, run Step 1 + COLD power cycle first.");
     }
 
-    draw_text(g_face_med, 11, 102, 176, COL_TEXT, l1);
-    draw_text(g_face_semi, 11, 102, 204, COL_ACCENT, l2);
-    draw_text(g_face_med, 11, 102, 232, COL_CRIT_FG, l3);
+    int ly = 176;
+    if (l1[0]) { draw_text(g_face_med,  11, 102, ly, COL_TEXT,    l1); ly += 28; }
+    if (l2[0]) { draw_text(g_face_semi, 11, 102, ly, COL_ACCENT,  l2); ly += 28; }
+    if (l3[0]) { draw_text(g_face_med,  11, 102, ly, COL_CRIT_FG, l3); }
 
     draw_btn_icon(102, 286, 'X');
     draw_text(g_face_semi, 12, 126, 299, COL_ACCENT, "Confirm & Proceed");
@@ -494,7 +500,7 @@ static void draw_progress_screen(void) {
     draw_shell_frame();
 
     fill_round_rect(64, 124, 512, 204, 12, COL_SHADOW);
-    fill_round_rect(64, 122, 512, 204, 12, COL_WHITE);
+    fill_round_rect(64, 122, 512, 204, 12, COL_CARD);
     stroke_round_rect(64, 122, 512, 204, 12, 1, COL_LINE);
 
     draw_text(g_face_disp, 17, 94, 162, COL_TEXT, g_prog_title);
@@ -520,7 +526,7 @@ static void draw_result_screen(void) {
     draw_shell_frame();
 
     fill_round_rect(54, 114, 532, 232, 12, COL_SHADOW);
-    fill_round_rect(54, 112, 532, 232, 12, COL_WHITE);
+    fill_round_rect(54, 112, 532, 232, 12, COL_CARD);
     stroke_round_rect(54, 112, 532, 232, 12, 1, COL_LINE);
 
     uint32_t c_bg = g_res_ok ? COL_OK_BG : COL_CRIT_BG;
