@@ -348,7 +348,7 @@ static void draw_shell_frame(void) {
         snprintf(l1, sizeof(l1), "MechaCon %02x.%02x \xc2\xb7 UNSUPPORTED", g_st.ver_hi, g_st.ver_lo);
         snprintf(l2, sizeof(l2), "Unsupported revision");
     } else {
-        const char *mc_ver = (g_st.supported == 4) ? "6.00" : ((g_st.supported == 3) ? "6.06" : ((g_st.supported == 2) ? "6.12" : "6.10"));
+        const char *mc_ver = (g_st.supported == 5) ? "6.02" : ((g_st.supported == 4) ? "6.00" : ((g_st.supported == 3) ? "6.06" : ((g_st.supported == 2) ? "6.12" : "6.10")));
         const char *st_lbl = NULL;
         if (g_st.state == MC_STATE_INSTALLED_288) st_lbl = "Installed V3";
         else if (g_st.state == MC_STATE_UNLOCKED) st_lbl = "Unlocked";
@@ -472,7 +472,7 @@ static void draw_confirm_modal(void) {
     } else if (g_pending_act == ACT_INSTALL) {
         draw_text(g_face_disp, 16, 102, 144, COL_TEXT, "STEP 2: INSTALL FORCE UNLOCK V3");
         snprintf(l1, sizeof(l1), "Skip PS2LOGO: %s",
-                 (g_st.supported == 4 || g_skip_logo) ? "ON" : "OFF");
+                 (g_st.supported == 4 || g_st.supported == 5 || g_skip_logo) ? "ON" : "OFF");
         snprintf(l2, sizeof(l2), "Writes 400..511, 328..343, 360..399, 256..279.");
         if (g_st.state != MC_STATE_UNLOCKED)
             snprintf(l3, sizeof(l3), "Requires Step 1 (Unlock) + COLD power cycle first!");

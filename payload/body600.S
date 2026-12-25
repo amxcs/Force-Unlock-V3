@@ -66,67 +66,45 @@ is_init:
     ldr     r0, .Llit_fifo
     ldr     r3, [r3, #8]             /* r3 = 0x0200165C (window) */
     adds    r3, #0x44                /* r3 = 0x020016A0 (stream[0]; stage1 at +16 = +0x54) */
-    push    {r3}                     /* save r3 while BUSY is held (restored after .Lret) */
 
-    /* 3a. Prefill 8 B (r2 = 0..7) with BUSY held (exact working burst prefill) */
+    /* 3a. Prefill 12 B (r2 = 0..11) with BUSY held (301b measured 144/144 @ 18-19 cyc/B) */
     movs    r2, #0
 .Lpre:
     ldrb    r1, [r3, r2]
     strb    r1, [r0, #1]
     adds    r2, #1
-    cmp     r2, #8
+    cmp     r2, #12
     blo     .Lpre
 
     /* Clear BUSY (bit 7 of FIFO_CTL) so EECONF begins reading */
     ldrb    r1, [r0]
-    lsls    r1, #25
-    lsrs    r1, #25
+    subs    r1, #0x80
     strb    r1, [r0]
 
-    /* 3b. Bytes 8..67 (8 B + 52 B stage1): exact 17 ARM cycles/byte */
-.Ls1:
+    /* 3b. Exact proven 6.02 (1c0f2942) strb-first loop for bytes 12..115: 18 / 16 / 19 cyc/B */
+.Lloop:
+    movs    r1, #0                   /* 1 */
+    cmp     r2, #0x44                /* 1: r2 < 68 -> stream[12..67] */
+    bhs     .Lhi                     /* 1 NT (12..67), 3 T (68..115) */
     ldrb    r1, [r3, r2]             /* 3 */
     strb    r1, [r0, #1]             /* 2 */
-    movs    r1, #2                   /* 1 */
-.Ld1:
-    subs    r1, #1                   /* 1 x2 = 2 */
-    bne     .Ld1                     /* 3+1  = 4 (delay=7 cyc, same idiom as .Lfill) */
-    adds    r2, #1                   /* 1 */
-    cmp     r2, #68                  /* 1 */
-    blo     .Ls1                     /* 3 => 3+2+7+1+1+3 = 17 cyc/B */
-
-    /* 3c. Bytes 68..111 (44 B zero filler = MIPS nop): exact 17 ARM cycles/byte */
-    movs    r1, #0
-.Lfill:
+    nop                              /* 1 */
+    nop                              /* 1 */
+    b       .Lend                    /* 3 => 12..67 = 18 cyc/B */
+.Lhi:
+    cmp     r2, #0x70                /* 1: r2 < 112 -> zero[68..111] */
+    blo     .Lemit                   /* 3 T (68..111), 1 NT (112..115) */
+    adr     r1, frame_ret_lit        /* 1 */
+    subs    r1, #0x70                /* 1 */
+    ldrb    r1, [r1, r2]             /* 3 */
+.Lemit:
     strb    r1, [r0, #1]             /* 2 */
-    movs    r1, #2                   /* 1 */
-.Ld:
-    subs    r1, #1                   /* 1 x2 = 2 */
-    bne     .Ld                      /* 3+1  = 4 (delay=7 cyc, r1 == 0!) */
-    nop                              /* 1 */
-    nop                              /* 1 */
-    nop                              /* 1 */
+.Lend:
     adds    r2, #1                   /* 1 */
-    cmp     r2, #112                 /* 1 */
-    blo     .Lfill                   /* 3 => 2+7+3+1+1+3 = 17 cyc/B */
-
-    /* 3d. Bytes 112..115 (4 B frame_ret = 0x001FFC90): exact 17 ARM cycles/byte */
-    ldr     r1, frame_ret_lit
-.Lret:
-    strb    r1, [r0, #1]             /* 2 */
-    lsrs    r1, #8                   /* 1 */
-    movs    r3, #2                   /* 1 */
-.Ld2:
-    subs    r3, #1                   /* 1 x2 = 2 */
-    bne     .Ld2                     /* 3+1  = 4 (delay=7 cyc) */
-    nop                              /* 1 */
-    nop                              /* 1 */
-    adds    r2, #1                   /* 1 */
-    cmp     r2, #116                 /* 1 */
-    blo     .Lret                    /* 3 => 2+1+7+2+1+1+3 = 17 cyc/B */
+    cmp     r2, #0x74                /* 1 */
+    blo     .Lloop                   /* 3 => 18 / 16 / 19 cyc/B */
 
     /* 4. Copy 32-B ReadKey RAM latch from NVM 328..343 (0x0200163C) -> 0x020018A0 */
-    pop     {r3}                     /* restore r3 = 0x020016A0 */
     movs    r0, #0x80
     lsls    r0, #2
     adds    r0, r3, r0

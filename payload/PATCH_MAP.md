@@ -1,7 +1,8 @@
-# Force Unlock V3 — MechaCon 6.00, 6.06, 6.10 & 6.12 Patch Map
+# Force Unlock V3 — MechaCon 6.00, 6.02, 6.06, 6.10 & 6.12 Patch Map
 
-The installer embeds payloads for four hardware-verified targets:
-- **MechaCon 6.00** (`06.00`/`06.01` / `2004-06-21 09:53`) + **BIOS 2.00E** (`SCPH-7000x`) — `src/blobs_600.h`, `payload/body600.S`
+The installer embeds payloads for five hardware-verified targets:
+- **MechaCon 6.00** (`06.00`/`06.01` / `2004-06-21 09:53`) + **BIOS 2.00E** (`SCPH-7000x`) — `src/blobs_600.h`, `payload/body600.S` (`152 / 184 B`)
+- **MechaCon 6.02** (`06.02`/`06.03` / `2004-07-20 09:04`) + **BIOS 2.00E** (`SCPH-7000x`) — `src/blobs_602.h`, `payload/body602.S` (`184 / 184 B`)
 - **MechaCon 6.06** (`06.06` / `2005-04-27 09:17`) + **BIOS 2.20** (`SCPH-7500x`) — `src/blobs_606.h`, `payload/body606.S`
 - **MechaCon 6.10** (`06.0b` / `2006-03-29 06:48`) + **BIOS 2.20** (`SCPH-7700x`) — `src/install_blobs.h`, `payload/body610.S`
 - **MechaCon 6.12** (`06.0c` / `2007-01-29 03:47`) + **BIOS 2.20** (`SCPH-7900x`) / **BIOS 2.20 & 2.30** (`SCPH-9000x`) — `src/blobs_612.h`, `payload/body612.S`
@@ -18,12 +19,23 @@ MechaCon decrypts the 224-byte DES-ECB container on boot, loads the 4 hardware R
 
 | Slot | ROM Address | Patch Word (LE) | Disassembly | Purpose |
 |---:|---|---|---|---|
-| **0** | `0x00035DA8` | `0x02002E61` | `sender_entry \| 1` | Redirects `SCMD 0x41` (`ReadConfig`) to `sender_entry` in `body600.S` (Thumb, exact 17 cyc/B split-loop). |
+| **0** | `0x00035DA8` | `0x02002E61` | `sender_entry \| 1` | Redirects `SCMD 0x41` (`ReadConfig`) to `sender_entry` in `body600.S` (Thumb, `prefill=12`, shrunk `152 / 184 B` merged loop). |
 | **1** | `0x00004E80` | `0xE7DBD00F` | `beq #0x4EA2; b #0x4E3C` | DVD vs. DVD-Video unlock: non-DVD-Video branches to `0x4E3C` (sets `0x020000FB` bit 1 for the N-cmd `0x0C` ReadKey latch path). |
 | **2** | `0x0000B414` | `0x90092001` | `movs r0, #1; str r0, [sp, #0x24]` | CD classifier: reads `LBA 1` (`0x00` on PS1 CD, `0x8D` on PS2 CD) instead of `LBA 14`. |
 | **3** | `0x0000B49C` | `0xDF00E7F1` | `b 0xB482; svc #0` | CD classifier: invokes `svc #0` at `0x0000B49E` → `table[0]` (`0x02002E4C`) → 16-B `svc_stub` (`0x02002E50`, checks `r1 != 0` → `movne r7, #1`). |
 
 On `MechaCon 6.00`, `BODY_BASE = 0x02002E4C`, `S41_CMD = 0x02001C1C`, `WINDOW = 0x0200165C`, `LATCH328 = 0x0200163C`, `ReadKey = 0x02001890` (`+0x10 = 0x020018A0`), and `install_window_600[128]` targets `OSDSYS 2.00E` (`0x002024C0` `checkDVDKey` and `0x00202CD0` direct `LoadExecPS2(BOOT2, 0, NULL)`).
+
+### MechaCon 6.02 (`SCPH-7000x`, BIOS 2.00E)
+
+| Slot | ROM Address | Patch Word (LE) | Disassembly | Purpose |
+|---:|---|---|---|---|
+| **0** | `0x000362F8` | `0x02002E89` | `sender_entry \| 1` | Redirects `SCMD 0x41` (`ReadConfig`) to `sender_entry` in `body602.S` (Thumb, `prefill=12`, `184 / 184 B` merged loop). |
+| **1** | `0x00004B98` | `0x2700DF01` | `svc #1; movs r7, #0` | DVD / Open-Lid DVD-Video: `svc_dvd` (`0x02002E70`, 24 B) checks ReadKey latch `[0x020018A8]`: closed-lid boot (`!= 0`) returns to `0x4B9A` → PS2 DVD (`0x14`); open-lid COLD boot (`== 0`) returns to `0x4BD8` (`bl 0xAA3C`, UDF/`VIDEO_TS`) → DVD-Video (`0xFE`/`0xFC`). |
+| **2** | `0x0000B570` | `0x90092001` | `movs r0, #1; str r0, [sp, #0x24]` | CD classifier: reads `LBA 1` (`0x00` on PS1 CD, `0x8D` on PS2 CD) instead of `LBA 14`. |
+| **3** | `0x0000B600` | `0xDF00E7F1` | `b 0xB5E6; svc #0` | CD classifier: invokes `svc #0` at `0x0000B602` → `table[0]` (`0x02002E54`) → 20-B `svc_stub` (`0x02002E5C`, checks `[r1] != 0` → `movne r7, #0`). |
+
+On `MechaCon 6.02`, `BODY_BASE = 0x02002E54`, `S41_CMD = 0x02001C24`, `WINDOW = 0x02001658`, `LATCH328 = 0x02001638`, `ReadKey = 0x02001898` (`+0x10 = 0x020018A8`), and it shares `install_window_600[128]` (`OSDSYS 2.00E`).
 
 ### MechaCon 6.06 (`SCPH-7500x`)
 
