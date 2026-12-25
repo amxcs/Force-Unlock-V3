@@ -26,7 +26,7 @@ extern unsigned int size_font_disp, size_font_med, size_font_semi, size_font_mon
     (0xff000000u | ((uint32_t)(b) << 16) | ((uint32_t)(g) << 8) | (uint32_t)(r))
 #define C_HEX(rgb) C_RGBA(((rgb) >> 16) & 0xffu, ((rgb) >> 8) & 0xffu, (rgb) & 0xffu)
 
-/* PS1 Dark Gray theme (CRT-friendly low-flicker palette) */
+/* Dark Gray theme (CRT-friendly low-flicker palette) */
 #define COL_OUTER    C_HEX(0x1c1d20)
 #define COL_SHELL    C_HEX(0x25272b)
 #define COL_CARD     C_HEX(0x2f3238)
