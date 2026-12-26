@@ -14,6 +14,9 @@ A permanent MechaCon NVM patch and GUI installer for the PlayStation 2 that unlo
 > - **MechaCon 6.12** (`06.0c` / `2007-01-29 03:47`) — **`SCPH-7900x`** (BIOS 2.20)
 > - **MechaCon 6.12** (`06.0c` / `2007-01-29 03:47`) — **`SCPH-9000x`** (BIOS 2.20 / 2.30)
 >
+> **Supported (NOT YET TESTED on a real console — Unicorn-verified only):**
+> - **MechaCon 6.04** (`06.04`/`06.05` / `2004-12-10 01:30`) — **`SCPH-7000x`** (BIOS 2.00E) — **NOT tested on real hardware yet!** Back up your NVM (mandatory) and use the Open-Lid Hardware Guard if recovery is needed.
+>
 > The installer automatically detects the console's MechaCon version and build date and refuses to write to unsupported revisions.
 >
 > **Testing Note:** I have personally tested Force Unlock V3 only on **PAL** consoles (`SCPH-70004`, `75004`, `77004`, `90004`). If you run into an incompatibility on another region or model (e.g., NTSC-U/C or NTSC-J), I cannot reliably debug or fix it without having the hardware in hand — if you want support for a specific revision or region, feel free to reach out to send a console by mail for testing.
@@ -49,9 +52,9 @@ Unlocks direct playback and booting from the **stock PS2 Browser**:
 - Run **Step 1 (Unlock)** → **unplug AC power** → launch `ForceUnlockV3.elf` → select **Restore Original NVM** → **unplug AC power**.
 
 ## Known Limitations
-- If **Skip Logo** is toggled **OFF** (`6.06`/`6.10`/`6.12`), the **PlayStation 2** boot logo on burned PS2 discs may appear scrambled due to retail CDVD key register hardware restrictions (games still load normally). Leaving **Skip Logo: ON** (default) avoids this completely. On **MechaCon 6.00 / 6.02 (`SCPH-7000x`, BIOS 2.00E)**, Skip Logo is always active.
+- If **Skip Logo** is toggled **OFF** (`6.06`/`6.10`/`6.12`), the **PlayStation 2** boot logo on burned PS2 discs may appear scrambled due to retail CDVD key register hardware restrictions (games still load normally). Leaving **Skip Logo: ON** (default) avoids this completely. On **MechaCon 6.00 / 6.02 / 6.04 (`SCPH-7000x`, BIOS 2.00E)**, Skip Logo is always active.
 - **DVD-Video on MechaCon 6.02 (`SCPH-7000x`):** Because MechaCon 6.02's 4 hardware ROM patch slots and 184-byte container body are fully occupied by the S41 sender and CD classifier, DVD-Video playback uses **Open-Lid Boot**: power on from **COLD** with the disc lid open (stock boot), then insert the DVD-Video disc and close the lid. Booting with the lid closed unlocks PS2 DVD-R, PS2 CD, and PS1 CD as normal.
-- **Cross-region PS1 on `SCPH-7000x` (`6.00` / `6.02`):** `SCPH-7000x` uses a real R3000A IOP in hardware PS1 mode, whose PS1 BIOS checks the disc's LBA 4 license string against the console region. Same-region burned PS1 discs boot directly from the stock browser; out-of-region PS1 discs require either LBA 4 region-patching before burning or launching via a PS1 loader such as DKWDRV.
+- **Cross-region PS1 on `SCPH-7000x` (`6.00` / `6.02` / `6.04`):** `SCPH-7000x` uses a real R3000A IOP in hardware PS1 mode, whose PS1 BIOS checks the disc's LBA 4 license string against the console region. Same-region burned PS1 discs boot directly from the stock browser; out-of-region PS1 discs require either LBA 4 region-patching before burning or launching via a PS1 loader such as DKWDRV.
 - **Hardware modchips (Modbo / Matrix Infinity, etc.):** Force Unlock V3 is incompatible with installed hardware modchips. Even when "disabled" in software (e.g., holding START on boot), a modchip still intercepts the early BIOS/CDVD boot sequence and prevents the `OSDSYS` patch from triggering (resulting in a red screen). The modchip must be physically removed or disconnected for Force Unlock V3 to work.
 - **Factory Sony NVM patches:** Dragon MechaCon hardware provides only 4 ROM patch slots, all of which are used by Force Unlock V3. On revisions that ship with factory Sony ROM patches in NVM words `400..511` (e.g. `6.10`, `6.00`, `6.02`), installing Force Unlock V3 overwrites those factory patches. You can restore them 100% identically at any time using **Restore Original NVM** and your USB backup.
 

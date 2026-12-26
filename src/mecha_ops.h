@@ -11,7 +11,8 @@ typedef enum {
 typedef struct {
     int rpc_ok;
     int supported;          /* 1 = 6.10 (7700x), 2 = 6.12 (9000x), 3 = 6.06 (7500x),
-                             * 4 = 6.00/6.01 (7000x, BIOS 2.00E), 5 = 6.02/6.03 (7000x, BIOS 2.00E) */
+                             * 4 = 6.00/6.01 (7000x, BIOS 2.00E), 5 = 6.02/6.03 (7000x, BIOS 2.00E),
+                             * 6 = 6.04/6.05 (7000x, BIOS 2.00E) */
     unsigned char ver_hi;
     unsigned char ver_lo;
     unsigned serial;        /* 24-bit console serial from NVM words 250..251 (0x1F4..0x1F6) */

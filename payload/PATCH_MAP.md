@@ -1,8 +1,9 @@
-# Force Unlock V3 — MechaCon 6.00, 6.02, 6.06, 6.10 & 6.12 Patch Map
+# Force Unlock V3 — MechaCon 6.00, 6.02, 6.04, 6.06, 6.10 & 6.12 Patch Map
 
-The installer embeds payloads for five hardware-verified targets:
+The installer embeds payloads for all six Slim MechaCon revisions (`6.00`–`6.12`):
 - **MechaCon 6.00** (`06.00`/`06.01` / `2004-06-21 09:53`) + **BIOS 2.00E** (`SCPH-7000x`) — `src/blobs_600.h`, `payload/body600.S` (`152 / 184 B`)
 - **MechaCon 6.02** (`06.02`/`06.03` / `2004-07-20 09:04`) + **BIOS 2.00E** (`SCPH-7000x`) — `src/blobs_602.h`, `payload/body602.S` (`184 / 184 B`)
+- **MechaCon 6.04** (`06.04`/`06.05` / `2004-12-10 01:30`) + **BIOS 2.00E** (`SCPH-7000x`) — `src/blobs_604.h`, `payload/body604.S` (`168 / 184 B`)
 - **MechaCon 6.06** (`06.06` / `2005-04-27 09:17`) + **BIOS 2.20** (`SCPH-7500x`) — `src/blobs_606.h`, `payload/body606.S` (`160 / 184 B`)
 - **MechaCon 6.10** (`06.0b` / `2006-03-29 06:48`) + **BIOS 2.20** (`SCPH-7700x`) — `src/install_blobs.h`, `payload/body610.S` (`160 / 184 B`)
 - **MechaCon 6.12** (`06.0c` / `2007-01-29 03:47`) + **BIOS 2.20** (`SCPH-7900x`) / **BIOS 2.20 & 2.30** (`SCPH-9000x`) — `src/blobs_612.h`, `payload/body612.S` (`160 / 184 B`)
@@ -36,6 +37,17 @@ On `MechaCon 6.00`, `BODY_BASE = 0x02002E4C`, `S41_CMD = 0x02001C1C`, `WINDOW = 
 | **3** | `0x0000B600` | `0xDF00E7F1` | `b 0xB5E6; svc #0` | CD classifier: invokes `svc #0` at `0x0000B602` → `table[0]` (`0x02002E54`) → 20-B `svc_stub` (`0x02002E5C`, checks `[r1] != 0` → `movne r7, #0`). |
 
 On `MechaCon 6.02`, `BODY_BASE = 0x02002E54`, `S41_CMD = 0x02001C24`, `WINDOW = 0x02001658`, `LATCH328 = 0x02001638`, `ReadKey = 0x02001898` (`+0x10 = 0x020018A8`), and it shares `install_window_600[128]` (`OSDSYS 2.00E`).
+
+### MechaCon 6.04 (`SCPH-7000x`, BIOS 2.00E)
+
+| Slot | ROM Address | Patch Word (LE) | Disassembly | Purpose |
+|---:|---|---|---|---|
+| **0** | `0x00036DF8` | `0x02002E95` | `sender_entry \| 1` | Redirects `SCMD 0x41` (`ReadConfig`) to `sender_entry` in `body604.S` (Thumb, `prefill=12`, `18/16/19 cyc/B`, `168 / 184 B`). |
+| **1** | `0x00004EBC` | `0xE7A8BC01` | `pop {r0}; b #0x4E12` | DVD vs. DVD-Video unlock (0 B in `body604.S`): `r0 == 0/1` (DVD-Video / FreeDVDBoot) still take stock paths `0x4EC4`/`0x4ED8`; non-DVD-Video branches to `0x4E12`. |
+| **2** | `0x0000B868` | `0x90092004` | `movs r0, #4; str r0, [sp, #0x24]` | CD classifier: reads `LBA 4` instead of `LBA 14`. |
+| **3** | `0x0000B8FC` | `0xAB00DF00` | `svc #0; add r3, sp, #0` | CD classifier (Variant B2): invokes `svc #0` at `0x0000B8FC` right after `ldr r0, =0x03600030` → 32-B `svc_stub` (`0x02002E74`, `adds pc, lr, #0x88` → `0x0000B986`). |
+
+On `MechaCon 6.04`, `BODY_BASE = 0x02002E70`, `S41_CMD = 0x02001C70`, `WINDOW = 0x0200166C`, `LATCH328 = 0x0200164C`, `ReadKey = 0x020018E4` (`+0x10 = 0x020018F4`), `LID_WORD = 0x02000224`, and it shares `install_window_600[128]` (`OSDSYS 2.00E`).
 
 ### MechaCon 6.06 (`SCPH-7500x`)
 

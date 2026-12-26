@@ -5,6 +5,7 @@
 #include "blobs_612.h"
 #include "blobs_600.h"
 #include "blobs_602.h"
+#include "blobs_604.h"
 #include "blobs_skiplogo.h"
 
 #include <errno.h>
@@ -223,6 +224,7 @@ static unsigned nvm_serial_from_img(const unsigned char img[1024]) {
 }
 
 static const char *mc_ver_tag(int supported) {
+    if (supported == 6) return "6.04";
     if (supported == 5) return "6.02";
     if (supported == 4) return "6.00";
     if (supported == 3) return "6.06";
@@ -232,6 +234,7 @@ static const char *mc_ver_tag(int supported) {
 }
 
 static const unsigned char *mc_container_blob(int supported) {
+    if (supported == 6) return install_container_604;
     if (supported == 5) return install_container_602;
     if (supported == 4) return install_container_600;
     if (supported == 3) return install_container_606;
@@ -240,6 +243,7 @@ static const unsigned char *mc_container_blob(int supported) {
 }
 
 static const unsigned char *mc_unlock_blob(int supported) {
+    if (supported == 6) return unlock604_blob;
     if (supported == 5) return unlock602_blob;
     if (supported == 4) return unlock600_blob;
     if (supported == 3) return unlock606_blob;
@@ -247,9 +251,9 @@ static const unsigned char *mc_unlock_blob(int supported) {
     return unlock610_blob;
 }
 
-/* 6.00 and 6.02/6.03 share the BIOS 2.00E window (direct LoadExecPS2 skip-logo). */
+/* 6.00, 6.02/6.03, and 6.04/6.05 share the BIOS 2.00E window (direct LoadExecPS2 skip-logo). */
 static const unsigned char *mc_window_blob(int supported, int skip_logo) {
-    if (supported == 4 || supported == 5) return install_window_600;
+    if (supported == 4 || supported == 5 || supported == 6) return install_window_600;
     return skip_logo ? install_window_skiplogo : install_window;
 }
 
@@ -325,6 +329,10 @@ void mecha_refresh_status(mecha_status_t *st) {
                        memcmp(g_reply.out + 1, "\x04\x07\x20\x09\x04", 5) == 0) {
                 /* reported as 06.02 or 06.03, hence the 0xFE mask */
                 st->supported = 5;  /* MechaCon 6.02/6.03 (SCPH-7000x, BIOS 2.00E) */
+            } else if (st->ver_hi == 6 && (st->ver_lo & 0xFEu) == 4u &&
+                       memcmp(g_reply.out + 1, "\x04\x12\x10\x01\x30", 5) == 0) {
+                /* reported as 06.04 or 06.05, hence the 0xFE mask */
+                st->supported = 6;  /* MechaCon 6.04/6.05 (SCPH-7000x, BIOS 2.00E) */
             }
         }
         if (read_word(250u, &w250) && read_word(251u, &w251))
@@ -350,6 +358,10 @@ void mecha_refresh_status(mecha_status_t *st) {
             0xdb,0xc8,0x71,0x2d,0xa6,0x01,0x85,0x03,
             0x0f,0xbd,0x85,0x53,0x5f,0x34,0xe7,0x99
         };
+        static const unsigned char stock604_hdr[16] = {
+            0x67,0xc3,0x40,0x93,0xec,0x8a,0x9f,0x9c,
+            0x03,0xdc,0xcd,0x7d,0xd3,0x83,0xff,0x90
+        };
         static const unsigned char stock610_hdr[16] = {
             0x7e,0xac,0x5f,0xb3,0x78,0x19,0xa2,0x10,
             0x03,0xdc,0xcd,0x7d,0xd3,0x83,0xff,0x90
@@ -361,7 +373,8 @@ void mecha_refresh_status(mecha_status_t *st) {
         static const unsigned char zero16[16] = {0};
         const unsigned char *want_c = mc_container_blob(st->supported);
         const unsigned char *want_u = mc_unlock_blob(st->supported);
-        const unsigned char *want_s = (st->supported == 5) ? stock602_hdr :
+        const unsigned char *want_s = (st->supported == 6) ? stock604_hdr :
+                                      (st->supported == 5) ? stock602_hdr :
                                       (st->supported == 4) ? stock600_hdr :
                                       (st->supported == 1) ? stock610_hdr : stock612_hdr;
         if (memcmp(blk400, want_c, 16) == 0 &&
@@ -482,7 +495,7 @@ int mecha_step1_backup_unlock(const mecha_status_t *st, mecha_progress_cb cb,
 
     if (!st->supported) {
         snprintf(l1, l1_sz, "Unsupported MechaCon (%02x.%02x).", st->ver_hi, st->ver_lo);
-        snprintf(l2, l2_sz, "Only MechaCon 6.00, 6.02, 6.06, 6.10 & 6.12 are supported.");
+        snprintf(l2, l2_sz, "Only MechaCon 6.00, 6.02, 6.04, 6.06, 6.10 & 6.12 are supported.");
         return 0;
     }
     if (!st->usb_ok) {
@@ -582,7 +595,7 @@ int mecha_step2_install(const mecha_status_t *st, int skip_logo, mecha_progress_
 
     if (!st->supported) {
         snprintf(l1, l1_sz, "Unsupported MechaCon (%02x.%02x).", st->ver_hi, st->ver_lo);
-        snprintf(l2, l2_sz, "Only MechaCon 6.00, 6.02, 6.06, 6.10 & 6.12 are supported.");
+        snprintf(l2, l2_sz, "Only MechaCon 6.00, 6.02, 6.04, 6.06, 6.10 & 6.12 are supported.");
         return 0;
     }
     if (!st->usb_ok) {
@@ -649,7 +662,7 @@ int mecha_step3_restore(const mecha_status_t *st, mecha_progress_cb cb,
 
     if (!st->supported) {
         snprintf(l1, l1_sz, "Unsupported MechaCon (%02x.%02x).", st->ver_hi, st->ver_lo);
-        snprintf(l2, l2_sz, "Only MechaCon 6.00, 6.02, 6.06, 6.10 & 6.12 are supported.");
+        snprintf(l2, l2_sz, "Only MechaCon 6.00, 6.02, 6.04, 6.06, 6.10 & 6.12 are supported.");
         return 0;
     }
     if (!st->usb_ok || !find_restore_backup(st, bname, sizeof(bname))) {
