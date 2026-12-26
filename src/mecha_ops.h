@@ -12,10 +12,14 @@ typedef struct {
     int rpc_ok;
     int supported;          /* 1 = 6.10 (7700x), 2 = 6.12 (9000x), 3 = 6.06 (7500x),
                              * 4 = 6.00/6.01 (7000x, BIOS 2.00E), 5 = 6.02/6.03 (7000x, BIOS 2.00E),
-                             * 6 = 6.04/6.05 (7000x, BIOS 2.00E) */
+                             * 6 = 6.04/6.05 (7000x, BIOS 2.00E), 7 = 5.12/5.13 (5000x, BIOS 1.90),
+                             * 8 = 5.06/5.07 (5000x, BIOS 1.90), 9 = 5.06MX (5000x, BIOS 1.90),
+                             * 10 = 5.04/5.05 (5000x, BIOS 1.70/1.90), 11 = 5.02/5.03 (5000x, BIOS 1.70/1.90),
+                             * 12 = 5.00/5.01 (50000, BIOS 1.70/1.90) */
     unsigned char ver_hi;
     unsigned char ver_lo;
     unsigned serial;        /* 24-bit console serial from NVM words 250..251 (0x1F4..0x1F6) */
+    char bios_ver[8];       /* First 4 chars of rom0:ROMVER (e.g. "0170", "0190", "0200") */
     char date_str[32];
     int usb_ok;
     char usb_root[16];      /* "mass0:/" or "mass:/" */

@@ -1,15 +1,15 @@
 /* Force Unlock V3 -- MechaCon 6.04 (SCPH-7000x, CXR716080-103GG, BIOS 2.00)
- * Body size: 168 / 184 B (16 B free)
+ * Body size: 152 / 184 B (32 B free)
  *   - table[0]     (  4 B @ 0x02002E70): svc_stub (0x02002E74)
- *   - svc_stub     ( 32 B @ 0x02002E74): ARM Variant B2 LBA-4 "ce" CD classifier
- *   - sender_entry (132 B @ 0x02002E94): Thumb prefill=12, NO b.+2, 18/16/19 cyc/B
+ *   - svc_stub     ( 16 B @ 0x02002E74): ARM Variant B LBA-10 TMD 0xFF CD classifier
+ *   - sender_entry (132 B @ 0x02002E84): Thumb prefill=12, NO b.+2, 18/16/19 cyc/B
  *     (real IOP CXD9796GP timing proven on 6.00 & 6.02 SCPH-7000x)
  *
  * Hardware ROM Patch Slots:
- *   Slot 0: 0x00036DF8 = 0x02002E95  (sender_entry | 1; stock S41 = 0x000141B5)
+ *   Slot 0: 0x00036DF8 = 0x02002E85  (sender_entry | 1; stock S41 = 0x000141B5)
  *   Slot 1: 0x00004EBC = 0xE7A8BC01  (pop {r0}; b #0x4E12 -- 0-B automatic DVD-Video / FreeDVDBoot)
- *   Slot 2: 0x0000B868 = 0x90092004  (CD classifier reads LBA 4 instead of LBA 14)
- *   Slot 3: 0x0000B8FC = 0xAB00DF00  (svc #0 @ 0xB8FC after ldr r0,=0x03600030; add r3,sp,#0)
+ *   Slot 2: 0x0000B868 = 0x9009200A  (CD classifier reads LBA 10 instead of LBA 14)
+ *   Slot 3: 0x0000B8FC = 0xDF007900  (ldrb r0,[r0,#4]; svc #0 @ 0xB8FE -> 0xB986)
  */
 .syntax unified
 .cpu arm7tdmi
@@ -24,18 +24,14 @@
 body_start:
     .word   svc_stub
 
-/* ---------------- 32-B PS1 / PS2 CD classifier via LBA 4 "ce" (ARM) ---------- */
+/* ---------------- 16-B PS1 / PS2 CD classifier via LBA 10 TMD 0xFF (ARM) ------ */
 .arm
 .global svc_stub
 svc_stub:
-    ldr     r1, [sp], #52            /* r1 = caller r0 (0x03600030); sp_svc += 52 */
-    mov     r0, #0x24                /* raw+0x24 = user+0x0C ("ce" in LBA 4) */
-    strb    r0, [r1, #0x59]          /* [0x03600089] = 0x24 */
-    ldrh    r0, [r1, #0x04]          /* Read 16-bit FIFO 0x03600034..35 (0x6365) */
-    eor     r0, r0, #0x6300          /* Fold 'c' */
-    cmp     r0, #0x65                /* Verify 'e' */
-    movne   r7, #0                   /* != "ce" => PS2 CD (0); PS1 keeps r7 = 1 */
-    adds    pc, lr, #0x88            /* Atomic SPSR_svc->CPSR (T=1) -> 0x0000B986 */
+    ldr     r0, [sp], #52            /* Pop caller r0 (LBA 10 raw+0x99); sp_svc += 52 */
+    cmp     r0, #0xFF                /* 0xFF => PS1 TMD; PS2 CD keys are <= 0xFD (or 0x00) */
+    movne   r7, #0                   /* != 0xFF => PS2 CD (0); PS1 keeps r7 = 1 */
+    adds    pc, lr, #0x86            /* Atomic SPSR_svc->CPSR (T=1) -> 0x0000B986 */
 
 /* ---------------- 132-B S41 sender (Thumb, prefill=12, 18/16/19 cyc/B) ------- */
 .thumb

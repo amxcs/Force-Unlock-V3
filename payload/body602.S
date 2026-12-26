@@ -1,4 +1,4 @@
-/* Force Unlock V3 -- MechaCon 6.02/6.03 SHRUNK sender + Open-Lid DVD-Video (184/184 B).
+/* Force Unlock V3 -- MechaCon 6.02/6.03 SHRUNK sender + Open-Lid DVD-Video + 16-B LBA-10 CD (180/184 B).
  *
  * Measured via 309_MechaScmdRate602 on SCPH-70004 (MechaCon 6.02/6.03):
  *   - prefill=8  has a narrow window (fails at 16 and 20 cyc/B)
@@ -7,8 +7,8 @@
  * Slots:
  *   0x000362F8 = sender_entry | 1   (S41 sender, prefill=12, NO b.+2, 18/16/19 cyc/B)
  *   0x00004B98 = 0x2700DF01         (svc #1 @ 0x4B98 ; movs r7, #0 @ 0x4B9A)
- *   0x0000B570 = 0x90092001         (CD reads LBA 1 instead of LBA 14)
- *   0x0000B600 = 0xDF00E7F1         (b 0xB5E6 ; svc #0 @ 0xB602 -> CD classifier)
+ *   0x0000B570 = 0x9009200A         (CD reads LBA 10 instead of LBA 14)
+ *   0x0000B604 = 0xDF007900         (ldrb r0,[r0,#4] ; svc #0 @ 0xB606 -> CD classifier)
  */
 .syntax unified
 .cpu arm7tdmi
@@ -21,18 +21,17 @@
 
 .global body_start
 body_start:
-    .word   svc_stub                 /* +0x00: table[0] for svc #0 @ 0xB602 (CD) */
+    .word   svc_stub                 /* +0x00: table[0] for svc #0 @ 0xB606 (CD) */
     .word   svc_dvd                  /* +0x04: table[1] for svc #1 @ 0x4B98 (DVD) */
 
-/* ---------------- 20-B PS1 / PS2 CD classifier via LBA 1 (ARM) ---------------- */
+/* ---------------- 16-B PS1 / PS2 CD classifier via LBA 10 TMD 0xFF (ARM) ------ */
 .arm
 .global svc_stub
 svc_stub:
-    add     sp, sp, #52
-    ldr     r0, [r1]
-    cmp     r0, #0
+    ldr     r0, [sp], #52
+    cmp     r0, #0xFF
     movne   r7, #0
-    adds    pc, lr, #0x8A
+    adds    pc, lr, #0x86
 
 /* ---------------- 24-B Open-Lid DVD-Video / Closed-Lid PS2 DVD (ARM) ---------- */
 .global svc_dvd

@@ -42,7 +42,7 @@ font_mono.c: fonts/IBMPlexMono-Medium.ttf
 %_irx.c: $(PS2SDK)/iop/irx/%.irx
 	$(PS2SDK)/bin/bin2c $< $@ $*_irx
 
-mecha_ops.o: protocol.h install_blobs.h blobs_606.h blobs_612.h blobs_600.h blobs_602.h blobs_604.h blobs_skiplogo.h mecha_ops.h
+mecha_ops.o: protocol.h install_blobs.h blobs_606.h blobs_612.h blobs_600.h blobs_602.h blobs_604.h blobs_512.h blobs_506.h blobs_506mx.h blobs_504.h blobs_502.h blobs_500.h blobs_skiplogo.h mecha_ops.h
 ui.o: ui.h fu_logo.h mecha_ops.h pad.h
 
 clean:

@@ -1,10 +1,11 @@
-/* Force Unlock V3 -- MechaCon 6.06 Variant B2 optimized body (Variant B2 ldrh, 160 B)
- * Optimizations from PATCH_OPTIMIZATION_SPEC_EN.md (Variant B1):
- *   1. ldr r1, [sp], #52               (reuses caller r0=0x03600030 + reclaims 52-B sp_svc)
- *   2. movne r7, #0 + adds pc, lr, #0x88 (in-register r7 + fused atomic Thumb return)
- *   3. Direct FIFO_CTL (0x036000D8)    (eliminates adds r0,#0xB4 and 2-B alignment pad)
- *   4. Derived LID_WORD (0x02000224) (MAGIC_INIT + 0xFF + 0x24 removes literal)
- *   5. movs r2, #0 (0..115 counter) + subs r1, #0x80 (BUSY clear) -> -4 B (160 B)
+/* Force Unlock V3 -- MechaCon 6.06 Variant B optimized body (16-B LBA-10 TMD CD, 144 B)
+ *   - table[0]     (  4 B @ 0x02002E74): svc_stub (0x02002E78)
+ *   - svc_stub     ( 16 B @ 0x02002E78): ARM Variant B LBA-10 TMD 0xFF CD classifier
+ *   - sender_entry (124 B @ 0x02002E88): Thumb S41 sender + 32-B ReadKey latch
+ *   Slot 0: 0x00037190 = 0x02002E89  (sender_entry | 1)
+ *   Slot 1: 0x00004ED0 = 0xE7A8BC01  (pop {r0}; b #0x4E26)
+ *   Slot 2: 0x0000B9AC = 0x9009200A  (movs r0, #10; str r0, [sp, #0x24])
+ *   Slot 3: 0x0000BA40 = 0xDF007900  (ldrb r0, [r0, #4]; svc #0 @ 0xBA42 -> 0xBACA)
  */
 .syntax unified
 .cpu arm7tdmi
@@ -22,14 +23,10 @@ body_start:
 .arm
 .global svc_stub
 svc_stub:
-    ldr     r1, [sp], #52            /* r1 = caller r0 (0x03600030); sp_svc += 52 */
-    mov     r0, #0x24                /* raw+0x24 = user+0x0C ("ce" in LBA 4) */
-    strb    r0, [r1, #0x59]          /* [0x03600089] = 0x24 */
-    ldrh    r0, [r1, #0x04]          /* Read 16-bit FIFO 0x03600034..35 (0x6365) */
-    eor     r0, r0, #0x6300          /* Fold 'c' */
-    cmp     r0, #0x65                /* Verify 'e' */
-    movne   r7, #0                   /* != "ce" => PS2 CD (0); PS1 keeps r7 = 1 */
-    adds    pc, lr, #0x88            /* Atomic SPSR_svc->CPSR (T=1) -> epilogue */
+    ldr     r0, [sp], #52            /* Pop caller r0 (LBA 10 raw+0x99); sp_svc += 52 */
+    cmp     r0, #0xFF                /* 0xFF => PS1 TMD; PS2 CD keys are <= 0xFD (or 0x00) */
+    movne   r7, #0                   /* != 0xFF => PS2 CD (0); PS1 keeps r7 = 1 */
+    adds    pc, lr, #0x86            /* Atomic SPSR_svc->CPSR (T=1) -> 0x0000BACA */
 
 .thumb
 .thumb_func

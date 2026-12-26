@@ -1,11 +1,10 @@
-/* Force Unlock V3 -- MechaCon 6.00 FAST SPLIT-LOOP body + 16-B LBA-1 CD classifier (184/184 B).
+/* Force Unlock V3 -- MechaCon 6.00 FAST SPLIT-LOOP body + 16-B LBA-10 TMD CD classifier (152/184 B).
  *
  *  - svc_stub (16 B ARM @ 0x02002E50):
- *    ROM 0xB414 = 0x90092001 reads LBA 1 (all 0x00 on PS1 CD, non-zero 0x8D on PS2 CD).
- *    ROM 0xB47A..0xB49C reads 24 bytes from raw+0x80 (user+0x68..0x7F); the final
- *    `ldrb r1, [r0, #5]` at 0xB496 leaves user+0x7E in r1, and the 6.00 SWI dispatcher
- *    (0x35588..0x355B4) preserves r1 on entry to svc_stub.
- *    6.00 polarity: 0xB3E0 initializes r7=0 (PS1); non-zero sets r7=1 (PS2 CD).
+ *    ROM 0xB414 = 0x9009200A reads LBA 10 (PS1 TMD model vs PS2LOGO black background).
+ *    ROM 0xB4A0 = 0xDF007900 executes `ldrb r0, [r0, #4]; svc #0`, reading LBA 10 raw+0x99
+ *    (`0xFF` on 100% of PS1 discs; `K <= 0xFD` or `0x00` on PS2 CD) into caller r0.
+ *    6.00 polarity: 0xB3E0 initializes r7=0 (PS1); != 0xFF sets r7=1 (PS2 CD).
  *  - sender_entry (Thumb @ 0x02002E60):
  *    Exact original working FAST17Z timing: separate .Lpre (8-B prefill while BUSY
  *    is held), clear BUSY, then exact 17 cyc/B .Ls1 (8..67), .Lfill (68..111, zero
@@ -24,14 +23,14 @@
 body_start:
     .word   svc_stub
 
-/* ---------------- 16-B PS1 / PS2 CD classifier via LBA 1 zero check (ARM) ---------------- */
+/* ---------------- 16-B PS1 / PS2 CD classifier via LBA 10 TMD 0xFF (ARM) ------ */
 .arm
 .global svc_stub
 svc_stub:
-    add     sp, sp, #52              /* Reclaim 52-B sp_svc frame (r4-r12 unbanked) */
-    cmp     r1, #0                   /* r1 = LBA 1 user+0x7E (0x00 => PS1, !=0 => PS2 CD) */
-    movne   r7, #1                   /* PS2 CD => r7 = 1; PS1 keeps r7 = 0 */
-    adds    pc, lr, #0x7E            /* Atomic SPSR_svc->CPSR (T=1) -> 0x0000B51E */
+    ldr     r0, [sp], #52            /* Pop caller r0 (LBA 10 raw+0x99) & reclaim 52-B sp_svc frame */
+    cmp     r0, #0xFF                /* 0xFF => PS1 TMD; PS2 CD keys are <= 0xFD (or 0x00) */
+    movne   r7, #1                   /* != 0xFF => PS2 CD (1); PS1 keeps r7 = 0 */
+    adds    pc, lr, #0x7A            /* Atomic SPSR_svc->CPSR (T=1) -> 0x0000B51E */
 
 /* ---------------- Force Unlock V3 S41 fast split-loop sender (Thumb) ---------------- */
 .thumb
