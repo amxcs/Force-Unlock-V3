@@ -14,3 +14,5 @@ __pycache__/
 *.pyc
 log/
 nvm_backup_*.bin
+
+payload/*_BG.md
