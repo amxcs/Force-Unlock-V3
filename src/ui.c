@@ -356,21 +356,27 @@ static void draw_shell_frame(void) {
         else if (g_st.state == MC_STATE_STOCK) st_lbl = "Stock";
         if (!g_st.usb_ok) {
             pill_bg = COL_WARN_BG; pill_bd = COL_WARN_BD; pill_fg = COL_WARN_FG;
-            snprintf(l1, sizeof(l1), "MechaCon %s \xc2\xb7 OK", mc_ver);
+            if (g_st.cur_region[0])
+                snprintf(l1, sizeof(l1), "MechaCon %s \xc2\xb7 OK \xc2\xb7 %s", mc_ver, g_st.cur_region);
+            else
+                snprintf(l1, sizeof(l1), "MechaCon %s \xc2\xb7 OK", mc_ver);
             if (st_lbl) snprintf(l2, sizeof(l2), "No USB \xc2\xb7 NVM: %s", st_lbl);
             else        snprintf(l2, sizeof(l2), "No USB");
         } else {
-            snprintf(l1, sizeof(l1), "MechaCon %s \xc2\xb7 OK", mc_ver);
+            if (g_st.cur_region[0])
+                snprintf(l1, sizeof(l1), "MechaCon %s \xc2\xb7 OK \xc2\xb7 %s", mc_ver, g_st.cur_region);
+            else
+                snprintf(l1, sizeof(l1), "MechaCon %s \xc2\xb7 OK", mc_ver);
             if (st_lbl) snprintf(l2, sizeof(l2), "USB OK \xc2\xb7 NVM: %s", st_lbl);
             else        snprintf(l2, sizeof(l2), "USB OK");
         }
     }
 
-    fill_round_rect(386, 25, 222, 40, 8, pill_bg);
-    stroke_round_rect(386, 25, 222, 40, 8, 1, pill_bd);
-    draw_circle(400, 38, 4, pill_fg);
-    draw_text(g_face_semi, 11, 412, 42, COL_TEXT, l1);
-    draw_text(g_face_med, 10, 412, 56, pill_fg, l2);
+    fill_round_rect(368, 25, 240, 40, 8, pill_bg);
+    stroke_round_rect(368, 25, 240, 40, 8, 1, pill_bd);
+    draw_circle(382, 38, 4, pill_fg);
+    draw_text(g_face_semi, 11, 394, 42, COL_TEXT, l1);
+    draw_text(g_face_med, 10, 394, 56, pill_fg, l2);
 
     /* Footer bar */
     fill_round_rect(19, 393, 602, 40, 13, COL_FOOTER);

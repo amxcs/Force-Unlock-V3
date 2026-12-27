@@ -416,6 +416,41 @@ void mecha_refresh_status(mecha_status_t *st) {
             st->serial = (w250 & 0xFFFFu) | ((w251 & 0xFFu) << 16);
         format_backup_name(st->supported, st->serial,
                            st->default_backup_name, sizeof(st->default_backup_name));
+
+        /* Current console region: read NVM 192..195 (0x180..0x187) on Slim, else ROMVER */
+        {
+            const char *rname = NULL;
+            if (st->ver_hi == 6) {
+                unsigned char rp[8];
+                unsigned w0 = 0, w1 = 0, w2 = 0, w3 = 0;
+                if (read_word(192u, &w0) && read_word(193u, &w1) &&
+                    read_word(194u, &w2) && read_word(195u, &w3)) {
+                    rp[0] = (unsigned char)w0; rp[1] = (unsigned char)(w0 >> 8);
+                    rp[2] = (unsigned char)w1; rp[3] = (unsigned char)(w1 >> 8);
+                    rp[4] = (unsigned char)w2; rp[5] = (unsigned char)(w2 >> 8);
+                    rp[6] = (unsigned char)w3; rp[7] = (unsigned char)(w3 >> 8);
+                    if (memcmp(rp + 1, "Aeng", 4) == 0)      rname = "USA";
+                    else if (memcmp(rp + 1, "Eeng", 4) == 0) rname = (rp[6] == 'O') ? "Oceania" : "Europe";
+                    else if (memcmp(rp + 1, "Jjpn", 4) == 0) rname = "Japan";
+                    else if (memcmp(rp + 1, "Heng", 4) == 0) rname = "Asia";
+                    else if (memcmp(rp + 1, "Kkor", 4) == 0) rname = "Korea";
+                    else if (memcmp(rp + 1, "Htch", 4) == 0) rname = "Taiwan";
+                    else if (memcmp(rp + 1, "Reng", 4) == 0) rname = "Russia";
+                    else if (memcmp(rp + 1, "Aspa", 4) == 0) rname = "Mexico";
+                    else if (memcmp(rp + 1, "Csch", 4) == 0) rname = "China";
+                }
+            }
+            if (!rname && st->bios_region != '\0') {
+                unsigned r = st->ver_region & 7u;
+                if (st->bios_region == 'A')      rname = (r == 7u) ? "Mexico" : "USA";
+                else if (st->bios_region == 'E') rname = (r == 3u) ? "Oceania" : ((r == 5u) ? "Russia" : "Europe");
+                else if (st->bios_region == 'J') rname = "Japan";
+                else if (st->bios_region == 'H') rname = "Asia";
+                else if (st->bios_region == 'C') rname = "China";
+            }
+            if (rname)
+                snprintf(st->cur_region, sizeof(st->cur_region), "%s", rname);
+        }
     }
 
     /* 2. USB & Backup presence */

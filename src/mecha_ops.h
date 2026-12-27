@@ -30,6 +30,7 @@ typedef struct {
     unsigned serial;        /* 24-bit console serial from NVM words 250..251 (0x1F4..0x1F6) */
     char bios_ver[8];       /* First 4 chars of rom0:ROMVER (e.g. "0170", "0190", "0200") */
     char bios_region;       /* 5th char of rom0:ROMVER (e.g. 'E', 'A', 'J', 'H', 'C') */
+    char cur_region[16];    /* Current console region from NVM 192..195 (or ROMVER on Fat) */
     char date_str[32];
     int usb_ok;
     char usb_root[16];      /* "mass0:/" or "mass:/" */
