@@ -676,7 +676,19 @@ int mecha_step1_backup_unlock(const mecha_status_t *st, mecha_progress_cb cb,
         return 0;
     }
     for (k = 0; k < INSTALL_UNLOCK_CONFIG_BLOCKS; k++) {
-        if (!cfg_read(cfg + 16u * k) || !frame_sum_ok(cfg + 16u * k)) {
+        if (!cfg_read(cfg + 16u * k)) {
+            cfg_close();
+            snprintf(l1, l1_sz, "ReadConfig failed on block %u.", k);
+            snprintf(l2, l2_sz, "Stopped safely before any NVM write.");
+            return 0;
+        }
+        /* Clean Logo sender_entry patches B5+4 (block 5, byte 4) from 0x00 -> 0x40 in MechaCon RAM
+         * during OSDCNF boot; normalize that single byte back to 0x00 when NVM holds Clean Logo B5. */
+        if (k == 5u && cfg[5u * 16u + 4u] == 0x40u &&
+            memcmp(g_nvm_before + 2u * 384u, install_window_cleanlogo + 48u, 16u) == 0) {
+            cfg[5u * 16u + 4u] = 0x00u;
+        }
+        if (!frame_sum_ok(cfg + 16u * k)) {
             cfg_close();
             snprintf(l1, l1_sz, "ReadConfig checksum mismatch on block %u.", k);
             snprintf(l2, l2_sz, "Stopped safely before any NVM write.");
