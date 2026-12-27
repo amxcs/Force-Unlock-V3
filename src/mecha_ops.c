@@ -13,6 +13,7 @@
 #include "blobs_502.h"
 #include "blobs_500.h"
 #include "blobs_skiplogo.h"
+#include "blobs_cleanlogo.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -260,6 +261,13 @@ static const unsigned char *mc_container_blob(int supported) {
     return install_container;
 }
 
+static const unsigned char *mc_cleanlogo_container_blob(int supported) {
+    if (supported == 3) return install_container_606_cleanlogo;
+    if (supported == 2) return install_container_612_cleanlogo;
+    if (supported == 1) return install_container_610_cleanlogo;
+    return NULL;
+}
+
 static const unsigned char *mc_unlock_blob(int supported) {
     if (supported == 12) return unlock500_blob;
     if (supported == 11) return unlock502_blob;
@@ -330,16 +338,19 @@ void mecha_refresh_status(mecha_status_t *st) {
     unsigned w250 = 0, w251 = 0;
     memset(st, 0, sizeof(*st));
 
-    /* 0. BIOS version from rom0:ROMVER (for 1.70 vs 1.90/2.00E OSDSYS window selection) */
+    /* 0. BIOS version & region from rom0:ROMVER (e.g. "0220EC...") */
     {
         int rfd = open("rom0:ROMVER", O_RDONLY);
         if (rfd >= 0) {
             char rv[8];
-            int rn = read(rfd, rv, 4);
+            int rn = read(rfd, rv, 5);
             close(rfd);
-            if (rn == 4) {
+            if (rn >= 4) {
                 memcpy(st->bios_ver, rv, 4);
                 st->bios_ver[4] = '\0';
+            }
+            if (rn >= 5) {
+                st->bios_region = rv[4];
             }
         }
     }
@@ -347,6 +358,7 @@ void mecha_refresh_status(mecha_status_t *st) {
     /* 1. MechaCon version, build date & console serial */
     if (rpc_call(FU3_SCMD, &a, 1, 3000) && g_reply.result) {
         st->rpc_ok = 1;
+        st->ver_region = g_reply.out[0];
         st->ver_hi = g_reply.out[1];
         st->ver_lo = g_reply.out[2];
         if (rpc_call(FU3_SCMD, &b, 1, 3000) && g_reply.result && g_reply.out[0] == 0) {
@@ -445,6 +457,7 @@ void mecha_refresh_status(mecha_status_t *st) {
         };
         static const unsigned char zero16[16] = {0};
         const unsigned char *want_c = mc_container_blob(st->supported);
+        const unsigned char *want_cl = mc_cleanlogo_container_blob(st->supported);
         const unsigned char *want_u = mc_unlock_blob(st->supported);
         const unsigned char *want_s = (st->supported == 10) ? stock504_hdr :
                                       (st->supported == 7) ? stock512_hdr :
@@ -452,8 +465,11 @@ void mecha_refresh_status(mecha_status_t *st) {
                                       (st->supported == 5) ? stock602_hdr :
                                       (st->supported == 4) ? stock600_hdr :
                                       (st->supported == 1) ? stock610_hdr : stock612_hdr;
-        if (memcmp(blk400, want_c, 16) == 0 &&
-            memcmp(blk328, install_latch328, 16) == 0) {
+        if ((memcmp(blk400, want_c, 16) == 0 &&
+             memcmp(blk328, install_latch328, 16) == 0) ||
+            (want_cl != NULL &&
+             memcmp(blk400, want_cl, 16) == 0 &&
+             memcmp(blk328, install_l0l1_cleanlogo, 16) == 0)) {
             st->state = MC_STATE_INSTALLED_288;
         } else if (memcmp(blk400, want_u, 16) == 0) {
             st->state = MC_STATE_UNLOCKED;
@@ -545,10 +561,79 @@ static int verify_region(unsigned first, unsigned words, const unsigned char *im
     return 1;
 }
 
+/* Mandatory Retail-DEX + Region NVM tables (exact MechaPwn values).
+ * Order: USA (default), Europe, then remaining MechaPwn regions.
+ * For Retail-DEX, region_params[0] = 0x41 ('A') and region_params[5] = 0x41 ('A').
+ */
+static const unsigned char g_region_keyseed[10] = {
+    0x4d,0x65,0x63,0x68,0x61,0x50,0x77,0x6e,0x00,0xec /* "MechaPwn\0\xEC" */
+};
+static const unsigned char g_video_ntsc[16] = {
+    0x40,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x40
+};
+static const unsigned char g_video_pal[16] = {
+    0x40,0x00,0x00,0x00,0x00,0x10,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x50
+};
+
+static const unsigned char g_ct_usa_dex[10]     = {0x63,0xA8,0x35,0x2F,0xDA,0x53,0xB8,0x25,0x00,0x86}; /* 00130002 */
+static const unsigned char g_ct_europe_dex[10]  = {0x1D,0xF2,0xB6,0x31,0x21,0xCE,0x9C,0x2F,0x00,0x4F}; /* 00130004 */
+static const unsigned char g_ct_japan_dex[10]   = {0x8C,0x28,0x16,0x47,0x22,0x45,0x77,0x9C,0x00,0x74}; /* 00130001 */
+static const unsigned char g_ct_asia_dex[10]    = {0xEE,0x92,0xCC,0x9E,0xEA,0x1A,0xA9,0x12,0x00,0x56}; /* 00130010 */
+static const unsigned char g_ct_oceania_dex[10] = {0x9F,0x1F,0x8A,0x15,0x7D,0x7C,0x47,0xF8,0x00,0x6A}; /* 00130008 */
+static const unsigned char g_ct_russia_dex[10]  = {0xA1,0x9D,0xC3,0x55,0x8A,0x71,0x4D,0xED,0x00,0x74}; /* 00130020 */
+static const unsigned char g_ct_mexico_dex[10]  = {0x75,0xED,0x46,0x5D,0x9E,0xC9,0xD9,0x1E,0x00,0x9C}; /* 00130080 */
+static const unsigned char g_ct_china_dex[10]   = {0x94,0x05,0x23,0xFE,0xB3,0xD1,0x9E,0x9B,0x00,0x88}; /* 00130040 */
+
+typedef struct {
+    const char *name;
+    unsigned char params[12];
+    const unsigned char *ct_dex;
+    const unsigned char *video_cfg;
+} mc_region_info_t;
+
+static const mc_region_info_t g_regions[MC_REGION_COUNT] = {
+    { "USA",     {0x41,0x41,0x65,0x6e,0x67,0x41,0x55,0x00,0x00,0x00,0x00,0x00}, g_ct_usa_dex,     g_video_ntsc }, /* AAengAU */
+    { "Europe",  {0x41,0x45,0x65,0x6e,0x67,0x41,0x45,0x00,0x00,0x00,0x00,0x00}, g_ct_europe_dex,  g_video_pal  }, /* AEengAE */
+    { "Japan",   {0x41,0x4a,0x6a,0x70,0x6e,0x41,0x4a,0x00,0x00,0x00,0x00,0x00}, g_ct_japan_dex,   g_video_ntsc }, /* AJjpnAJ */
+    { "Asia",    {0x41,0x48,0x65,0x6e,0x67,0x41,0x41,0x00,0x00,0x00,0x00,0x00}, g_ct_asia_dex,    g_video_ntsc }, /* AHengAA */
+    { "Oceania", {0x41,0x45,0x65,0x6e,0x67,0x41,0x4f,0x00,0x00,0x00,0x00,0x00}, g_ct_oceania_dex, g_video_pal  }, /* AEengAO */
+    { "Korea",   {0x41,0x4b,0x6b,0x6f,0x72,0x41,0x41,0x00,0x00,0x00,0x00,0x00}, g_ct_asia_dex,    g_video_ntsc }, /* AKkorAA */
+    { "Taiwan",  {0x41,0x48,0x74,0x63,0x68,0x41,0x41,0x00,0x00,0x00,0x00,0x00}, g_ct_asia_dex,    g_video_ntsc }, /* AHtchAA */
+    { "Russia",  {0x41,0x52,0x65,0x6e,0x67,0x41,0x52,0x00,0x00,0x00,0x00,0x00}, g_ct_russia_dex,  g_video_pal  }, /* ARengAR */
+    { "Mexico",  {0x41,0x41,0x73,0x70,0x61,0x41,0x4d,0x00,0x00,0x00,0x00,0x00}, g_ct_mexico_dex,  g_video_ntsc }, /* AAspaAM */
+};
+
+const char *mecha_region_name(int region_idx) {
+    if (region_idx < 0 || region_idx >= MC_REGION_COUNT) return g_regions[0].name;
+    return g_regions[region_idx].name;
+}
+
+/* On Deckard (6.06/6.10/6.12) use user-selected DEX ciphertext.
+ * On non-Deckard (5.00..6.04) match rom0:ROMVER[4] + ver_region & 7 (exact MechaPwn logic). */
+static const unsigned char *select_dex_ciphertext(const mecha_status_t *st, int region_idx) {
+    int is_deckard = (st->ver_hi == 6 && st->ver_lo >= 6);
+    if (!is_deckard && st->bios_region != '\0') {
+        unsigned r = st->ver_region & 7u;
+        if (st->bios_region == 'J') return g_ct_japan_dex;
+        if (st->bios_region == 'C') return g_ct_china_dex;
+        if (st->bios_region == 'E' && r == 3u) return g_ct_oceania_dex;
+        if (st->bios_region == 'E' && r == 5u) return g_ct_russia_dex;
+        if (st->bios_region == 'E') return g_ct_europe_dex;
+        if (st->bios_region == 'A' && r == 7u) return g_ct_mexico_dex;
+        if (st->bios_region == 'A') return g_ct_usa_dex;
+        if (st->bios_region == 'H') return g_ct_asia_dex;
+    }
+    if (region_idx < 0 || region_idx >= MC_REGION_COUNT) region_idx = 0;
+    return g_regions[region_idx].ct_dex;
+}
+
 static void restore_audit(void) {
-    static const unsigned regions[4][2] = { {400u, 112u}, {328u, 16u}, {360u, 40u}, {256u, 24u} };
+    static const unsigned regions[8][2] = {
+        {400u, 112u}, {328u, 16u}, {360u, 40u}, {256u, 24u},
+        {280u, 32u},  {320u, 8u},  {192u, 6u},  {227u, 10u}
+    };
     unsigned r, i;
-    for (r = 0; r < 4u; r++) {
+    for (r = 0; r < 8u; r++) {
         for (i = 0; i < regions[r][1]; i++) {
             unsigned addr = regions[r][0] + i;
             unsigned want = g_nvm_before[2u * addr] | ((unsigned)g_nvm_before[2u * addr + 1u] << 8);
@@ -662,11 +747,23 @@ int mecha_step1_backup_unlock(const mecha_status_t *st, mecha_progress_cb cb,
     return 1;
 }
 
-int mecha_step2_install(const mecha_status_t *st, int skip_logo, mecha_progress_cb cb,
+int mecha_step2_install(const mecha_status_t *st, logo_mode_t logo_mode, int region_idx,
+                        mecha_progress_cb cb,
                         char *l1, unsigned l1_sz, char *l2, unsigned l2_sz) {
-    const unsigned char *cblob = mc_container_blob(st->supported);
-    const unsigned char *wblob = mc_window_blob(st, skip_logo);
+    const unsigned char *cl_blob = (logo_mode == LOGO_MODE_CLEAN) ? mc_cleanlogo_container_blob(st->supported) : NULL;
+    int clean_logo = (cl_blob != NULL);
+    int skip_logo = (logo_mode == LOGO_MODE_SKIP);
+    const unsigned char *cblob = clean_logo ? cl_blob : mc_container_blob(st->supported);
+    const unsigned char *lblob = clean_logo ? install_l0l1_cleanlogo : install_latch328;
+    const unsigned char *wblob = clean_logo ? install_window_cleanlogo : mc_window_blob(st, skip_logo);
+    int is_slim = (st->ver_hi == 6);
+    const mc_region_info_t *reg;
+    const unsigned char *ct_dex;
     char bname[64];
+
+    if (region_idx < 0 || region_idx >= MC_REGION_COUNT) region_idx = 0;
+    reg = &g_regions[region_idx];
+    ct_dex = select_dex_ciphertext(st, region_idx);
 
     if (!st->supported) {
         snprintf(l1, l1_sz, "Unsupported MechaCon (%02x.%02x).", st->ver_hi, st->ver_lo);
@@ -685,47 +782,88 @@ int mecha_step2_install(const mecha_status_t *st, int skip_logo, mecha_progress_
     }
 
     if (!write_region(INSTALL_CONTAINER_FIRST, INSTALL_CONTAINER_WORDS, cblob, 0,
-                      cb, 52, 72, "Writing Force Unlock V3 container (400..511)...")) {
+                      cb, 52, 66, "Writing Force Unlock V3 container (400..511)...")) {
         restore_audit();
         snprintf(l1, l1_sz, "WriteNVM failed on 400..511 (WriteNVM locked?).");
         snprintf(l2, l2_sz, "Run Step 1 (Backup + Unlock) + UNPLUG AC POWER first!");
         return 0;
     }
-    if (!write_region(INSTALL_LATCH328_FIRST, INSTALL_LATCH328_WORDS, install_latch328, 0,
-                      cb, 72, 78, "Writing 32-B ReadKey latch (328..343)...")) {
+    if (!write_region(INSTALL_LATCH328_FIRST, INSTALL_LATCH328_WORDS, lblob, 0,
+                      cb, 66, 71, clean_logo ? "Writing Clean Logo L0..L1 (328..343)..." : "Writing 32-B ReadKey latch (328..343)...")) {
         restore_audit();
         snprintf(l1, l1_sz, "Write failed on 328..343 (rolled back).");
         snprintf(l2, l2_sz, "Retry after COLD power cycle.");
         return 0;
     }
     if (!write_region(INSTALL_WINDOW_A1_FIRST, INSTALL_WINDOW_A1_WORDS, wblob, 0,
-                      cb, 78, 86, "Writing window B2..B6 (360..399)...")) {
+                      cb, 71, 77, "Writing window B2..B6 (360..399)...")) {
         restore_audit();
         snprintf(l1, l1_sz, "Write failed on 360..399 (rolled back).");
         snprintf(l2, l2_sz, "Retry after COLD power cycle.");
         return 0;
     }
     if (!write_region(INSTALL_WINDOW_B_FIRST, INSTALL_WINDOW_B_WORDS, wblob, 40u,
-                      cb, 86, 92, "Writing window B7..B9 (256..279)...")) {
+                      cb, 77, 82, "Writing window B7..B9 (256..279)...")) {
         restore_audit();
         snprintf(l1, l1_sz, "Write failed on 256..279 (rolled back).");
         snprintf(l2, l2_sz, "Retry after COLD power cycle.");
         return 0;
     }
+    if (clean_logo) {
+        if (!write_region(280u, 32u, install_b10b13_cleanlogo, 0,
+                          cb, 82, 87, "Writing Clean Logo B10..B13 (280..311)...")) {
+            restore_audit();
+            snprintf(l1, l1_sz, "Write failed on 280..311 (rolled back).");
+            snprintf(l2, l2_sz, "Retry after COLD power cycle.");
+            return 0;
+        }
+    }
+    if (is_slim) {
+        if (!write_region(320u, 8u, reg->video_cfg, 0,
+                          cb, 87, 89, "Writing PAL/NTSC video config (320..327)...")) {
+            restore_audit();
+            snprintf(l1, l1_sz, "Write failed on 320..327 (rolled back).");
+            snprintf(l2, l2_sz, "Retry after COLD power cycle.");
+            return 0;
+        }
+        if (!write_region(192u, 6u, reg->params, 0,
+                          cb, 89, 91, "Writing Retail-DEX region params (192..197)...")) {
+            restore_audit();
+            snprintf(l1, l1_sz, "Write failed on 192..197 (rolled back).");
+            snprintf(l2, l2_sz, "Retry after COLD power cycle.");
+            return 0;
+        }
+    }
+    if (!write_region(227u, 5u, g_region_keyseed, 0,
+                      cb, 91, 93, "Writing Retail-DEX keyseed (227..231)...") ||
+        !write_region(232u, 5u, ct_dex, 0,
+                      cb, 93, 95, "Writing Retail-DEX region block (232..236)...")) {
+        restore_audit();
+        snprintf(l1, l1_sz, "Write failed on Retail-DEX 227..236 (rolled back).");
+        snprintf(l2, l2_sz, "Retry after COLD power cycle.");
+        return 0;
+    }
 
-    if (cb) cb(95, "Verifying all 4 NVM regions (384 bytes)...");
+    if (cb) cb(96, "Verifying all NVM regions & Retail-DEX...");
     if (!verify_region(INSTALL_CONTAINER_FIRST, INSTALL_CONTAINER_WORDS, cblob, 0) ||
-        !verify_region(INSTALL_LATCH328_FIRST, INSTALL_LATCH328_WORDS, install_latch328, 0) ||
+        !verify_region(INSTALL_LATCH328_FIRST, INSTALL_LATCH328_WORDS, lblob, 0) ||
         !verify_region(INSTALL_WINDOW_A1_FIRST, INSTALL_WINDOW_A1_WORDS, wblob, 0) ||
-        !verify_region(INSTALL_WINDOW_B_FIRST, INSTALL_WINDOW_B_WORDS, wblob, 40u)) {
+        !verify_region(INSTALL_WINDOW_B_FIRST, INSTALL_WINDOW_B_WORDS, wblob, 40u) ||
+        (clean_logo && !verify_region(280u, 32u, install_b10b13_cleanlogo, 0)) ||
+        (is_slim && !verify_region(320u, 8u, reg->video_cfg, 0)) ||
+        (is_slim && !verify_region(192u, 6u, reg->params, 0)) ||
+        !verify_region(227u, 5u, g_region_keyseed, 0) ||
+        !verify_region(232u, 5u, ct_dex, 0)) {
         restore_audit();
         snprintf(l1, l1_sz, "Final readback verification failed (rolled back).");
         snprintf(l2, l2_sz, "Your backup %s is safe on USB.", bname);
         return 0;
     }
 
-    if (cb) cb(100, "Force Unlock V3 Installed & Verified!");
-    snprintf(l1, l1_sz, "All 4 NVM regions verified (384 B exact).");
+    if (cb) cb(100, "Force Unlock V3 + Retail-DEX Installed!");
+    snprintf(l1, l1_sz, "Retail-DEX (%s) + %s verified.",
+             reg->name,
+             clean_logo ? "Clean PS2LOGO (448 B)" : (skip_logo ? "Skip Logo ON (384 B)" : "Skip Logo OFF (384 B)"));
     snprintf(l2, l2_sz, "UNPLUG AC POWER (COLD reboot) to activate Force Unlock V3!");
     return 1;
 }
@@ -758,27 +896,35 @@ int mecha_step3_restore(const mecha_status_t *st, mecha_progress_cb cb,
         return 0;
     }
 
-    if (!write_region(400u, 112u, img, 400u, cb, 15, 55, "Restoring container words 400..511...")) {
+    if (!write_region(400u, 112u, img, 400u, cb, 15, 50, "Restoring container words 400..511...")) {
         snprintf(l1, l1_sz, "WriteNVM failed on 400..511 (WriteNVM locked?).");
         snprintf(l2, l2_sz, "Run Step 1 (Unlock) + UNPLUG AC POWER first, then Restore!");
         return 0;
     }
-    if (!write_region(256u, 144u, img, 256u, cb, 55, 92, "Restoring OSD & config words 256..399...")) {
+    if (!write_region(256u, 144u, img, 256u, cb, 50, 84, "Restoring OSD & config words 256..399...")) {
         snprintf(l1, l1_sz, "Restore write failed on 256..399.");
         snprintf(l2, l2_sz, "Retry after COLD power cycle.");
         return 0;
     }
+    if (!write_region(192u, 6u, img, 192u, cb, 84, 89, "Restoring original region params (192..197)...") ||
+        !write_region(227u, 10u, img, 227u, cb, 89, 94, "Restoring original CEX/region (227..236)...")) {
+        snprintf(l1, l1_sz, "Restore write failed on region/CEX words.");
+        snprintf(l2, l2_sz, "Retry after COLD power cycle.");
+        return 0;
+    }
 
-    if (cb) cb(96, "Verifying restored NVM words 256..511...");
+    if (cb) cb(96, "Verifying restored NVM (CEX/region + 256..511)...");
     if (!verify_region(400u, 112u, img, 400u) ||
-        !verify_region(256u, 144u, img, 256u)) {
+        !verify_region(256u, 144u, img, 256u) ||
+        !verify_region(192u, 6u, img, 192u) ||
+        !verify_region(227u, 10u, img, 227u)) {
         snprintf(l1, l1_sz, "Restore verification mismatch!");
         snprintf(l2, l2_sz, "Retry Restore before powering off.");
         return 0;
     }
 
     if (cb) cb(100, "Original NVM Restored!");
-    snprintf(l1, l1_sz, "Restored words 256..511 from %s (100%% exact).", bname);
+    snprintf(l1, l1_sz, "Restored CEX/region + 256..511 from %s.", bname);
     snprintf(l2, l2_sz, "UNPLUG AC POWER (COLD reboot) to return to original NVM!");
     return 1;
 }

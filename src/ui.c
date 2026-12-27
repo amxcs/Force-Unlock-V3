@@ -77,7 +77,8 @@ static FT_Face g_face_semi = NULL;
 static FT_Face g_face_mono = NULL;
 
 static int g_sel = 0;
-static int g_skip_logo = 1;
+static logo_mode_t g_logo_mode = LOGO_MODE_SKIP;
+static int g_region = 0; /* 0 = USA (default), 1 = Europe, ... */
 static screen_t g_screen = SCR_MENU;
 static action_t g_pending_act = ACT_UNLOCK;
 static mecha_status_t g_st;
@@ -377,17 +378,38 @@ static void draw_shell_frame(void) {
     fill_rect(19, 392, 602, 1, COL_LINE);
 }
 
+static const char *logo_mode_footer_label(void) {
+    if (g_logo_mode == LOGO_MODE_SKIP) return "Skip Logo: ON";
+    if (g_logo_mode == LOGO_MODE_STOCK) return "Skip Logo: OFF";
+    return "Skip Logo: OFF Clean (Exp)";
+}
+
+static const char *logo_mode_badge_label(void) {
+    if (g_logo_mode == LOGO_MODE_SKIP) return "Skip Logo: ON";
+    if (g_logo_mode == LOGO_MODE_STOCK) return "Skip Logo: OFF";
+    return "Clean Logo (Exp)";
+}
+
 static void draw_footer_menu(void) {
     int fy = 404;
-    draw_btn_icon(34, fy, 'X');
-    draw_text(g_face_semi, 11, 58, fy + 13, COL_TEXT, "Select");
+    const char *logo_lbl = logo_mode_footer_label();
+    uint32_t logo_col = (g_logo_mode == LOGO_MODE_SKIP) ? COL_PURP_FG :
+                        (g_logo_mode == LOGO_MODE_CLEAN) ? COL_OK_FG : COL_TEXT;
+    char reg_lbl[32];
 
-    draw_btn_icon(130, fy, 'S');
-    draw_text(g_face_semi, 11, 154, fy + 13, g_skip_logo ? COL_PURP_FG : COL_TEXT,
-              g_skip_logo ? "Skip Logo: ON" : "Skip Logo: OFF");
+    draw_btn_icon(32, fy, 'X');
+    draw_text(g_face_semi, 11, 54, fy + 13, COL_TEXT, "Select");
+
+    draw_btn_icon(102, fy, 'S');
+    draw_text(g_face_semi, 11, 124, fy + 13, logo_col, logo_lbl);
+
+    int rx = 124 + measure_text(g_face_semi, 11, logo_lbl) + 14;
+    draw_btn_icon(rx, fy, 'T');
+    snprintf(reg_lbl, sizeof(reg_lbl), "Region: %s", mecha_region_name(g_region));
+    draw_text(g_face_semi, 11, rx + 22, fy + 13, COL_BLUE_FG, reg_lbl);
 
     int bw = measure_text(g_face_mono, 10, FU_BUILD_STR);
-    draw_text(g_face_mono, 10, 604 - bw, fy + 13, COL_MUTED, FU_BUILD_STR);
+    draw_text(g_face_mono, 10, 608 - bw, fy + 13, COL_MUTED, FU_BUILD_STR);
 }
 
 static void draw_menu_screen(void) {
@@ -406,8 +428,8 @@ static void draw_menu_screen(void) {
     };
     static const char *descs[3] = {
         "Saves verified 1024-B NVM backup to USB and unlocks WriteNVM (COLD reboot).",
-        "Installs permanent patch: PS2 DVD-R, PS2/PS1 CD, Audio CD, DVD-Video.",
-        "Restores original NVM from USB backup (reverts 400..511 & zeroes 256..399)."
+        "Installs Force Unlock V3 + Retail-DEX (all regions, PS2 DVD/CD, PS1 CD).",
+        "Restores original CEX/region & NVM from USB backup (192..236 & 256..511)."
     };
 
     for (int i = 0; i < 3; i++) {
@@ -441,7 +463,12 @@ static void draw_menu_screen(void) {
 
         draw_text(g_face_semi, 15, 96, cy + 34, done1 ? COL_OK_FG : COL_TEXT, titles[i]);
         int tw = measure_text(g_face_semi, 15, titles[i]);
-        const char *badge_txt = done1 ? "Completed" : (i == 1 ? (g_skip_logo ? "Skip PS2LOGO: ON" : "Skip PS2LOGO: OFF") : badges[i]);
+        char step2_badge[48];
+        if (i == 1) {
+            snprintf(step2_badge, sizeof(step2_badge), "DEX %s \xc2\xb7 %s",
+                     mecha_region_name(g_region), logo_mode_badge_label());
+        }
+        const char *badge_txt = done1 ? "Completed" : (i == 1 ? step2_badge : badges[i]);
         uint32_t bbg = done1 ? COL_CARD : ((i == 2) ? COL_WARN_BG : ((i == 1) ? COL_OK_BG : COL_BLUE_BG));
         uint32_t bfg = done1 ? COL_OK_FG : ((i == 2) ? COL_WARN_FG : ((i == 1) ? COL_OK_FG : COL_BLUE_FG));
         draw_pill(96 + tw + 12, cy + 18, 19, bbg, bfg, badge_txt);
@@ -470,17 +497,22 @@ static void draw_confirm_modal(void) {
         snprintf(l2, sizeof(l2), "Saves 1024-B %s & unlocks WriteNVM.", g_st.default_backup_name);
         snprintf(l3, sizeof(l3), "After completion: UNPLUG AC POWER (COLD), then run Step 2.");
     } else if (g_pending_act == ACT_INSTALL) {
+        int is_clean = (g_logo_mode == LOGO_MODE_CLEAN && g_st.supported >= 1 && g_st.supported <= 3);
+        const char *lmode = is_clean ? "OFF Clean (Experimental)" :
+                            (g_logo_mode == LOGO_MODE_SKIP ? "ON" : "OFF (Stock)");
         draw_text(g_face_disp, 16, 102, 144, COL_TEXT, "STEP 2: INSTALL FORCE UNLOCK V3");
-        snprintf(l1, sizeof(l1), "Skip PS2LOGO: %s",
-                 ((g_st.supported >= 4 && g_st.supported <= 12) || g_skip_logo) ? "ON" : "OFF");
-        snprintf(l2, sizeof(l2), "Writes 400..511, 328..343, 360..399, 256..279.");
+        snprintf(l1, sizeof(l1), "Retail-DEX (%s)  |  Skip Logo: %s",
+                 mecha_region_name(g_region), lmode);
+        snprintf(l2, sizeof(l2), is_clean ?
+                 "Writes DEX/region + 448 B Clean Logo NVM." :
+                 "Writes DEX/region + 384 B Force Unlock NVM.");
         if (g_st.state != MC_STATE_UNLOCKED)
             snprintf(l3, sizeof(l3), "Requires Step 1 (Unlock) + COLD power cycle first!");
     } else {
         draw_text(g_face_disp, 16, 102, 144, COL_TEXT, "CONFIRM FULL ORIGINAL NVM RESTORE");
         snprintf(l1, sizeof(l1), "Source: %s%s (1024 B)",
                  g_st.usb_root, g_st.has_backup ? g_st.backup_name : "MISSING");
-        snprintf(l2, sizeof(l2), "Reverts 400..511 and restores 256..279, 328..343, 360..399.");
+        snprintf(l2, sizeof(l2), "Restores original CEX/region (192..236) & 256..511.");
         if (g_st.state != MC_STATE_UNLOCKED)
             snprintf(l3, sizeof(l3), "If WriteNVM is locked, run Step 1 + COLD power cycle first.");
     }
@@ -587,7 +619,7 @@ static void run_action(action_t act) {
         snprintf(g_res_title, sizeof(g_res_title),
                  g_res_ok ? "STEP 1 COMPLETE - UNPLUG AC POWER" : "STEP 1 FAILED");
     } else if (act == ACT_INSTALL) {
-        g_res_ok = mecha_step2_install(&g_st, g_skip_logo, on_progress,
+        g_res_ok = mecha_step2_install(&g_st, g_logo_mode, g_region, on_progress,
                                        g_res_line1, sizeof(g_res_line1),
                                        g_res_line2, sizeof(g_res_line2));
         snprintf(g_res_title, sizeof(g_res_title),
@@ -672,9 +704,13 @@ void ui_run(void) {
                 if (g_st.state == MC_STATE_UNLOCKED && g_sel == 0) g_sel = 1;
                 redraw_now();
             } else if (btn & PAD_SQUARE) {
-                g_skip_logo = !g_skip_logo;
+                int max_modes = (g_st.supported >= 1 && g_st.supported <= 3) ? 3 : 2;
+                g_logo_mode = (logo_mode_t)(((int)g_logo_mode + 1) % max_modes);
                 redraw_now();
-            } else if (btn & (PAD_TRIANGLE | PAD_START)) {
+            } else if (btn & PAD_TRIANGLE) {
+                g_region = (g_region + 1) % MC_REGION_COUNT;
+                redraw_now();
+            } else if (btn & PAD_START) {
                 mecha_refresh_status(&g_st);
                 if (g_st.state == MC_STATE_UNLOCKED && g_sel == 0) g_sel = 1;
                 redraw_now();
@@ -704,7 +740,7 @@ void ui_run(void) {
                     snprintf(g_res_line1, sizeof(g_res_line1),
                              "No writable FAT32 USB drive detected (mass0:/ or mass:/).");
                     snprintf(g_res_line2, sizeof(g_res_line2),
-                             "Insert a FAT32 USB drive and press Triangle to refresh.");
+                             "Insert a FAT32 USB drive and press Start to refresh.");
                     redraw_now();
                 } else {
                     g_pending_act = (action_t)g_sel;
