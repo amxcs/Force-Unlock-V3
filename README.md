@@ -15,13 +15,15 @@ A permanent MechaCon NVM patch and GUI installer for the PlayStation 2 that unlo
 > - **MechaCon 6.12** (`06.0c` / `2007-01-29 03:47`) — **`SCPH-9000x`** (BIOS 2.20 / 2.30)
 >
 > **Supported (NOT YET TESTED on a real console — Unicorn-verified only):**
-> - **MechaCon 5.00** (`05.00`/`05.01` / `2003-01-20 15:28`) — **`SCPH-50000`** (BIOS 1.70 / 1.90) — **NOT tested on real hardware yet!** Back up your NVM (mandatory); hold the **Eject** button during boot to bypass the patch if recovery is needed.
-> - **MechaCon 5.02** (`05.02`/`05.03` / `2003-03-05 22:40`) — **`SCPH-5000x`** (BIOS 1.70 / 1.90) — **NOT tested on real hardware yet!** Back up your NVM (mandatory); hold the **Eject** button during boot to bypass the patch if recovery is needed.
-> - **MechaCon 5.04** (`05.04`/`05.05` / `2003-04-08 23:27`) — **`SCPH-5000x`** (BIOS 1.70 / 1.90) — **NOT tested on real hardware yet!** Back up your NVM (mandatory); hold the **Eject** button during boot to bypass the patch if recovery is needed.
-> - **MechaCon 5.06** (`05.06`/`05.07` / `2003-06-25 23:03`) — **`SCPH-5000x`** (BIOS 1.90) — **NOT tested on real hardware yet!** Back up your NVM (mandatory); hold the **Eject** button during boot to bypass the patch if recovery is needed.
-> - **MechaCon 5.06MX** (`05.06`/`05.07` / `2004-04-06 13:05`) — **`SCPH-5000x`** (BIOS 1.90) — **NOT tested on real hardware yet!** Back up your NVM (mandatory); hold the **Eject** button during boot to bypass the patch if recovery is needed.
-> - **MechaCon 5.12** (`05.0c`/`05.0d` / `2003-11-20 20:05`) — **`SCPH-5000x`** (BIOS 1.90) — **NOT tested on real hardware yet!** Back up your NVM (mandatory); hold the **Eject** button during boot to bypass the patch if recovery is needed.
-> - **MechaCon 6.04** (`06.04`/`06.05` / `2004-12-10 01:30`) — **`SCPH-7000x`** (BIOS 2.00E) — **NOT tested on real hardware yet!** Back up your NVM (mandatory) and use the Open-Lid Hardware Guard if recovery is needed.
+> - **MechaCon 5.00** (`05.00`/`05.01` / `2003-01-20 15:28`) — **`SCPH-50000`** (BIOS 1.70 / 1.90)
+> - **MechaCon 5.02** (`05.02`/`05.03` / `2003-03-05 22:40`) — **`SCPH-5000x`** (BIOS 1.70 / 1.90)
+> - **MechaCon 5.04** (`05.04`/`05.05` / `2003-04-08 23:27`) — **`SCPH-5000x`** (BIOS 1.70 / 1.90)
+> - **MechaCon 5.06** (`05.06`/`05.07` / `2003-06-25 23:03`) — **`SCPH-5000x`** (BIOS 1.90)
+> - **MechaCon 5.06MX** (`05.06`/`05.07` / `2004-04-06 13:05`) — **`SCPH-5000x`** (BIOS 1.90)
+> - **MechaCon 5.12** (`05.0c`/`05.0d` / `2003-11-20 20:05`) — **`SCPH-5000x`** (BIOS 1.90)
+> - **MechaCon 6.04** (`06.04`/`06.05` / `2004-12-10 01:30`) — **`SCPH-7000x`** (BIOS 2.00E)
+>
+> *None of the above Unicorn-verified revisions have been tested on real hardware yet. Always keep your mandatory USB NVM backup; hold **Eject** during boot (`SCPH-5000x`) or boot with the **disc lid open** (`SCPH-7000x`) to bypass the patch if recovery is needed.*
 >
 > The installer automatically detects the console's MechaCon version and build date and refuses to write to unsupported revisions.
 >
