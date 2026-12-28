@@ -857,11 +857,23 @@ int mecha_step2_install(const mecha_status_t *st, logo_mode_t logo_mode, int reg
         snprintf(l2, l2_sz, "Retry after COLD power cycle.");
         return 0;
     }
+    static const unsigned char zero64[64] = {0};
+    int clear_b10b13 = (!clean_logo &&
+        memcmp(g_nvm_before + 2u * 280u, install_b10b13_cleanlogo, 64u) == 0);
+
     if (clean_logo) {
         if (!write_region(280u, 32u, install_b10b13_cleanlogo, 0,
                           cb, 82, 87, "Writing Clean Logo B10..B13 (280..311)...")) {
             restore_audit();
             snprintf(l1, l1_sz, "Write failed on 280..311 (rolled back).");
+            snprintf(l2, l2_sz, "Retry after COLD power cycle.");
+            return 0;
+        }
+    } else if (clear_b10b13) {
+        if (!write_region(280u, 32u, zero64, 0,
+                          cb, 82, 87, "Clearing Clean Logo B10..B13 (280..311)...")) {
+            restore_audit();
+            snprintf(l1, l1_sz, "Write failed clearing 280..311 (rolled back).");
             snprintf(l2, l2_sz, "Retry after COLD power cycle.");
             return 0;
         }
@@ -898,6 +910,7 @@ int mecha_step2_install(const mecha_status_t *st, logo_mode_t logo_mode, int reg
         !verify_region(INSTALL_WINDOW_A1_FIRST, INSTALL_WINDOW_A1_WORDS, wblob, 0) ||
         !verify_region(INSTALL_WINDOW_B_FIRST, INSTALL_WINDOW_B_WORDS, wblob, 40u) ||
         (clean_logo && !verify_region(280u, 32u, install_b10b13_cleanlogo, 0)) ||
+        (clear_b10b13 && !verify_region(280u, 32u, zero64, 0)) ||
         (is_slim && !verify_region(320u, 8u, reg->video_cfg, 0)) ||
         (is_slim && !verify_region(192u, 6u, reg->params, 0)) ||
         !verify_region(227u, 5u, g_region_keyseed, 0) ||
