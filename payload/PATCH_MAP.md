@@ -1,6 +1,6 @@
 # Force Unlock V3 — MechaCon 5.00–5.12 & 6.00–6.12 Patch Map
 
-The installer embeds payloads for all twelve retail Dragon MechaCon revisions (`5.00`–`5.12` and `6.00`–`6.12`), unified on the **16-byte Variant B (`LBA 10` TMD `0xFF`) CD classifier** (see [CD_CLASSIFIER_VARIANTS_BG.md](CD_CLASSIFIER_VARIANTS_BG.md)):
+The installer embeds payloads for all twelve retail Dragon MechaCon revisions (`5.00`–`5.12` and `6.00`–`6.12`), unified on the **16-byte Variant B (`LBA 10` TMD `0xFF`) CD classifier**:
 - **MechaCon 5.00** (`05.00`/`05.01` / `2003-01-20 15:28`) + **BIOS 1.70 / 1.90** (`SCPH-50000`) — `src/blobs_500.h`, `payload/body500.S` (`152 / 184 B`)
 - **MechaCon 5.02** (`05.02`/`05.03` / `2003-03-05 22:40`) + **BIOS 1.70 / 1.90** (`SCPH-5000x`) — `src/blobs_502.h`, `payload/body502.S` (`152 / 184 B`)
 - **MechaCon 5.04** (`05.04`/`05.05` / `2003-04-08 23:27`) + **BIOS 1.70 / 1.90** (`SCPH-5000x`) — `src/blobs_504.h`, `payload/body504.S` (`152 / 184 B`)
@@ -181,3 +181,30 @@ On `MechaCon 6.04`, `BODY_BASE = 0x02002E70`, `S41_CMD = 0x02001C70`, `WINDOW = 
 | `B6..B7` | `+0x40..+0x5F` | `stage1[3..10]`: reads `8 × 16 B` (`B2..B9`) via `SCMD 0x41` into IOP `0x001E0000` and registers `_entry`. |
 | `B8` | `+0x60` | `stage1[11..12]` + `blk1[0..1]` (`0x00202D60` patch: stock-logo `jal 0x202a48; move $a1, $s0` or Skip-Logo `move $a0, $s0; andi $a1, $zero, 0xdf`). |
 | `B9` | `+0x70` | `blk1[2..3]` (stock-logo `b 0x202D80; nop` or Skip-Logo `li $v1, 6; syscall` for direct `LoadExecPS2`) + `blk0` (`jr $ra; andi $v0, $zero, imm` for `0x002024D0`). |
+
+---
+
+## 5. Clean PS2LOGO (`OFF Clean (Exp)`, MechaCon `6.06` / `6.10` / `6.12`, `448 B` NVM)
+
+Experimental IOP-side `PS2LOGO` unscrambler for BIOS `2.20` / `2.30` (`src/blobs_cleanlogo.h`, `payload/body606_cleanlogo.S`, `payload/body610_cleanlogo.S`, `payload/body612_cleanlogo.S`, `184 / 184 B` body). Uses `+64 B` over the stock `384 B` layout (`448 B` total in MechaCon NVM) with no memory card or EE KRAM hook required.
+
+### Dual-Trigger `r4` State Machine (`sender_entry`, `164 B`)
+
+| `r4` | Trigger | Action |
+|---|---|---|
+| `0 → 1` | `OSDCNF` 1st `S41` | Refused (stock `S41`). |
+| `1 → 2` | `OSDCNF` 2nd `S41` | **Fires `OSDCNF`** (`frame_ret = 0x001FFC90`, streams `B2..B9`, synthesizes 16-B ReadKey Entry 1 latch at `window + 0x244`). |
+| `2 → 3` | `OSDSYS` `sceCdReadConfig` | **Always refused** (even if a PS2 disc `0x14` is already spun up on soft reset). |
+| `3 → 4` | `EELOADCNF` `S41` | Checks signed `disc_type` at `[0x020000DC]` via `ldrsb`: if `>= 0x12` (PS2 CD `0x12` / PS2 DVD `0x14`), increments `r4 → 4` and **fires `EELOADCNF`** (`frame_ret = 0x001FFD08`, redirects `S41_CMD+8` to `B10..B13`). Otherwise (`0xFF` NoDisc, PS1, DVD-Video, FMCB), refuses and keeps `r4 == 3`. |
+| `>= 4` | Subsequent calls | Refused. |
+
+Both `frame_ret_osd` (`0x001FFC90`) and `frame_ret_ee` (`0x001FFD08`) are read-only literals selected via `r4 << 2`, so `body` is never self-modified in RAM across soft resets.
+
+### Clean Logo NVM Regions (`448 B` total)
+
+| NVM Words | Size | Block(s) | Purpose |
+|---|---:|---|---|
+| `400..511` | `224 B` | `install_container_*_cleanlogo` | DES-ECB container (`4` ROM slots + `184 B` dual-trigger body). |
+| `328..343` | `32 B` | `install_l0l1_cleanlogo` (`L0..L1`) | `EELOADCNF` IOP `CDVDMAN` hook installer + jump into `B10..B13` unscrambler. |
+| `360..399`, `256..279` | `128 B` | `install_window_cleanlogo` (`B2..B9`) | `OSDCNF` window (`B4+12..13` stores `0x104A` for ReadKey Entry 1; `B5+4`/`B7+4` patched in RAM at runtime). |
+| `280..311` | `64 B` | `install_b10b13_cleanlogo` (`B10..B13`) | **60-byte IOP MIPS `PS2LOGO` unscrambler** (`4 × 15 B` mode-0 frames): hooks `CDVDMAN` `sceCdRead` for logo sectors and unscrambles in-place (`key = logo[0]; logo[i] ^= key; rol3`). |
