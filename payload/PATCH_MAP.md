@@ -205,6 +205,6 @@ Both `frame_ret_osd` (`0x001FFC90`) and `frame_ret_ee` (`0x001FFD08`) are read-o
 | NVM Words | Size | Block(s) | Purpose |
 |---|---:|---|---|
 | `400..511` | `224 B` | `install_container_*_cleanlogo` | DES-ECB container (`4` ROM slots + `184 B` dual-trigger body). |
-| `328..343` | `32 B` | `install_l0l1_cleanlogo` (`L0..L1`) | `EELOADCNF` IOP `CDVDMAN` hook installer + jump into `B10..B13` unscrambler. |
+| `328..343` | `32 B` | `install_l0l1_cleanlogo` (`L0..L1`) | `payload/cleanlogo_iop.S`: `EELOADCNF` IOP `CDVDMAN` hook installer (`0x8001E43C` + `FlushIcache`) & `sceCdDecSet` trampoline (`0x00026E30` → `0x000006C0`). |
 | `360..399`, `256..279` | `128 B` | `install_window_cleanlogo` (`B2..B9`) | `OSDCNF` window (`B4+12..13` stores `0x104A` for ReadKey Entry 1; `B5+4`/`B7+4` patched in RAM at runtime). |
-| `280..311` | `64 B` | `install_b10b13_cleanlogo` (`B10..B13`) | **60-byte IOP MIPS `PS2LOGO` unscrambler** (`4 × 15 B` mode-0 frames): hooks `CDVDMAN` `sceCdRead` for logo sectors and unscrambles in-place (`key = logo[0]; logo[i] ^= key; rol3`). |
+| `280..311` | `64 B` | `install_b10b13_cleanlogo` (`B10..B13`) | `payload/cleanlogo_iop.S`: **64-byte IOP MIPS `PS2LOGO` unscrambler** (`16` MIPS insns at `0x000006C0`): hooks `CDVDMAN` `sceCdRead`, captures `key = buf[0]` on `LBA == 0` (persisted at `0x07CA`), and XORs logo bytes in-place (`buf[i] ^= key`). |
