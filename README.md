@@ -37,7 +37,7 @@ Unlocks direct playback and booting from the **stock PS2 Browser**:
 - **PS2 DVD-R** (USA / EU / JP, **non-master-patched**)
 - **DVD-Video** (including **FreeDVDBoot** discs)
 - **Audio CDs**
-- **Optional Skip PS2LOGO (`Square` toggle, ON by default):** boots PS2 games directly via `LoadExecPS2` (`syscall #6`), cleanly skipping the scrambled `rom0:PS2LOGO` screen.
+- **PS2LOGO Modes (`Square` toggle on `6.06` / `6.10` / `6.12`):** **Skip Logo: ON** (default), **Skip Logo: OFF** (stock `rom0:PS2LOGO` for full Deckard `XPARAM` compatibility), or **Clean Logo (Experimental)** (clean PS2 boot logo).
 
 ### Safety & Recovery
 - **Mandatory Per-Console NVM Backup:** saves a verified 1024-byte `nvm_backup_<ver>_<serial>.bin` (e.g. `nvm_backup_6.10_3150005.bin` or `nvm_backup_6.12_8565821.bin`) to USB before making any changes (never overwrites an existing primary backup).
@@ -51,7 +51,7 @@ Unlocks direct playback and booting from the **stock PS2 Browser**:
    - Creates a verified `nvm_backup_<ver>_<serial>.bin` on USB and unlocks `WriteNVM`.
    - When finished, **unplug AC power** (full cold reboot).
 3. **Step 2 — `2. Install Force Unlock V3`:**
-   - Launch `ForceUnlockV3.elf` again, optionally press **Square (□)** to toggle **Skip Logo: ON / OFF** (default **ON**), and select Step 2 (Step 1 will be marked completed).
+   - Launch `ForceUnlockV3.elf` again, optionally press **Square (□)** to cycle the logo mode (**Skip Logo: ON** / **Skip Logo: OFF** / **Clean Logo (Experimental)** on `6.06`/`6.10`/`6.12`, default **ON**), and select Step 2 (Step 1 will be marked completed).
    - Installs and verifies Force Unlock V3 in NVM.
    - When finished, **unplug AC power** (full cold reboot).
 
@@ -60,7 +60,11 @@ Unlocks direct playback and booting from the **stock PS2 Browser**:
 - Run **Step 1 (Unlock)** → **unplug AC power** → launch `ForceUnlockV3.elf` → select **Restore Original NVM** → **unplug AC power**.
 
 ## Known Limitations
-- If **Skip Logo** is toggled **OFF** (`6.06`/`6.10`/`6.12`), the **PlayStation 2** boot logo on burned PS2 discs may appear scrambled due to retail CDVD key register hardware restrictions (games still load normally). Leaving **Skip Logo: ON** (default) avoids this completely. On **MechaCon 5.00–5.12 (`SCPH-5000x`, BIOS 1.70 / 1.90)** and **MechaCon 6.00–6.04 (`SCPH-7000x`, BIOS 2.00E)**, Skip Logo is always active.
+- **Skip PS2LOGO, Clean Logo (Experimental) & Deckard (`XPARAM`) compatibility (`6.06` / `6.10` / `6.12`):** On Deckard models (`SCPH-7500x` / `7700x` / `7900x` / `9000x`), `rom0:PS2LOGO` applies the `XPARAM` Deckard compatibility configs for specific games. Because skipping `PS2LOGO` bypasses those configs, **Square (□)** in Step 2 cycles through three modes on all Deckard revisions (`6.06`, `6.10`, `6.12`):
+  - **Skip Logo: ON (default):** Cleanly skips the scrambled **PlayStation 2** boot logo screen on burned discs.
+  - **Skip Logo: OFF (Stock):** Runs `rom0:PS2LOGO` normally for full Deckard `XPARAM` game compatibility (the boot logo on burned PS2 discs appears scrambled, which is purely cosmetic — games still load normally).
+  - **Clean Logo (Experimental):** Runs `rom0:PS2LOGO` normally (full Deckard `XPARAM` compatibility) and restores the clean **PlayStation 2** boot logo on burned discs (`6.06` / `6.10` / `6.12`). Experimental — switch to **ON** or **OFF** if you hit any issues.
+  - On non-Deckard models — **MechaCon 5.00–5.12 (`SCPH-5000x`, BIOS 1.70 / 1.90)** and **MechaCon 6.00–6.04 (`SCPH-7000x`, BIOS 2.00E)** — there is a real R3000A IOP (no Deckard), so **Skip Logo** is always active and does not affect Deckard patches.
 - **DVD-Video on MechaCon 6.02 (`SCPH-7000x`):** Because all 4 of MechaCon 6.02's hardware ROM patch slots (`180 / 184 B` container body) are occupied by the S41 sender, Open-Lid DVD handler, and CD classifier, DVD-Video playback uses **Open-Lid Boot**: power on from **COLD** with the disc lid open (stock boot), then insert the DVD-Video disc and close the lid. Booting with the lid closed unlocks PS2 DVD-R, PS2 CD, and PS1 CD as normal.
 - **Cross-region PS1 on `SCPH-5000x` (`5.00`–`5.12`) & `SCPH-7000x` (`6.00`–`6.04`):** These models use a real R3000A IOP in hardware PS1 mode, whose PS1 BIOS checks the disc's LBA 4 license string against the console region. Same-region burned PS1 discs boot directly from the stock browser; out-of-region PS1 discs require either LBA 4 region-patching before burning or launching via a PS1 loader such as DKWDRV.
 - **Hardware modchips (Modbo / Matrix Infinity, etc.):** Force Unlock V3 is incompatible with installed hardware modchips. Even when "disabled" in software (e.g., holding START on boot), a modchip still intercepts the early BIOS/CDVD boot sequence and prevents the `OSDSYS` patch from triggering (resulting in a red screen). The modchip must be physically removed or disconnected for Force Unlock V3 to work.
