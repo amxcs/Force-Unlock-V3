@@ -77,7 +77,7 @@ Requires the [PS2DEV](https://github.com/ps2dev/ps2dev) toolchain with `gsKit` a
 ```bash
 # Optional: rebuild IOP RPC proxy
 make -C iop
-bin2c iop/irx/pmapproxy.irx src/pmapproxy_irx.c pmapproxy_irx
+bin2c iop/irx/fu3proxy.irx src/fu3proxy_irx.c fu3proxy_irx
 
 # Build ForceUnlockV3.elf
 make -C src

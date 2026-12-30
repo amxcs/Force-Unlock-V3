@@ -15,7 +15,7 @@ EE_OBJS = \
 	fileXio_irx.o \
 	usbd_irx.o \
 	usbhdfsd_irx.o \
-	pmapproxy_irx.o
+	fu3proxy_irx.o
 
 EE_INCS = -I$(PS2SDK)/ports/include -I$(PS2SDK)/ports/include/freetype2 -I$(GSKIT)/include
 EE_CFLAGS = -O2 -Wall -Wextra -Werror

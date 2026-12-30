@@ -12,9 +12,9 @@
 #include "ui.h"
 
 extern unsigned char sio2man_irx[], padman_irx[], iomanX_irx[], fileXio_irx[],
-                     usbd_irx[], usbhdfsd_irx[], pmapproxy_irx[];
+                     usbd_irx[], usbhdfsd_irx[], fu3proxy_irx[];
 extern unsigned int size_sio2man_irx, size_padman_irx, size_iomanX_irx, size_fileXio_irx,
-                    size_usbd_irx, size_usbhdfsd_irx, size_pmapproxy_irx;
+                    size_usbd_irx, size_usbhdfsd_irx, size_fu3proxy_irx;
 
 static int load_irx(void *data, unsigned int size) {
     int ret = 0;
@@ -41,7 +41,7 @@ int main(void) {
     load_irx(fileXio_irx, size_fileXio_irx);
     load_irx(usbd_irx, size_usbd_irx);
     load_irx(usbhdfsd_irx, size_usbhdfsd_irx);
-    load_irx(pmapproxy_irx, size_pmapproxy_irx);
+    load_irx(fu3proxy_irx, size_fu3proxy_irx);
 
     mecha_rpc_init();
     PadInitPads();
