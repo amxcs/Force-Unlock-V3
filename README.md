@@ -38,6 +38,13 @@ Unlocks direct playback and booting from the **stock PS2 Browser**:
 - **DVD-Video** (including **FreeDVDBoot** discs)
 - **Audio CDs**
 - **PS2LOGO Modes (`Square` toggle on `6.06` / `6.10` / `6.12`):** **Skip Logo: ON** (default), **Skip Logo: OFF** (stock `rom0:PS2LOGO` for full Deckard `XPARAM` compatibility), or **Clean Logo (Experimental)** (clean PS2 boot logo).
+- **MC0 Boot Mode (`Square` toggle on MechaCon `6.00` / `SCPH-7000x`, BIOS `2.00E`):**
+  - 384-byte NVM footprint (preserves factory Sony `Slot 1`).
+  - Automatically installs `mc0:/FU3.ELF` to Memory Card Slot 1 during Step 2.
+  - Loads resident MechaCon SRAM patches on cold boot for **Clean All-Region PlayStation 2 Logo** (both PAL and NTSC discs), full PS2 DVD-R / PS2 CD-R / PS1 CD-R unlock, and **automatic `mc0:/BOOT/BOOT.ELF` launch** on both cold boot and hardware Reset.
+  - **Resident after single boot:** once `mc0:/FU3.ELF` has booted once after power-on, the Memory Card can be removed — all MechaCon patches and Clean All-Region PS2LOGO stay active in SRAM across hardware resets until AC power is unplugged.
+  - Hold any face button (**Cross / Circle / Triangle / Square**) during boot or reset to skip `BOOT.ELF` and enter the stock PS2 Browser (with Clean All-Region PS2LOGO still active).
+  - Booting from cold without a Memory Card (or with the disc lid open) falls back cleanly to stock behavior.
 
 ### Safety & Recovery
 - **Mandatory Per-Console NVM Backup:** saves a verified 1024-byte `nvm_backup_<ver>_<serial>.bin` (e.g. `nvm_backup_6.10_3150005.bin` or `nvm_backup_6.12_8565821.bin`) to USB before making any changes (never overwrites an existing primary backup).
@@ -51,8 +58,8 @@ Unlocks direct playback and booting from the **stock PS2 Browser**:
    - Creates a verified `nvm_backup_<ver>_<serial>.bin` on USB and unlocks `WriteNVM`.
    - When finished, **unplug AC power** (full cold reboot).
 3. **Step 2 — `2. Install Force Unlock V3`:**
-   - Launch `ForceUnlockV3.elf` again, optionally press **Square (□)** to cycle the logo mode (**Skip Logo: ON** / **Skip Logo: OFF** / **Clean Logo (Experimental)** on `6.06`/`6.10`/`6.12`, default **ON**), and select Step 2 (Step 1 will be marked completed).
-   - Installs and verifies Force Unlock V3 in NVM.
+   - Launch `ForceUnlockV3.elf` again, optionally press **Square (□)** to cycle the mode (**Skip Logo: ON** / **Skip Logo: OFF** / **Clean Logo (Experimental)** on `6.06`/`6.10`/`6.12`, or **Skip Logo: ON** / **MC0 Boot** on `6.00`), and select Step 2 (Step 1 will be marked completed).
+   - Installs and verifies Force Unlock V3 in NVM (and automatically copies `FU3.ELF` to `mc0:/FU3.ELF` when installing **MC0 Boot**).
    - When finished, **unplug AC power** (full cold reboot).
 
 ### Restoring Original NVM
@@ -64,7 +71,8 @@ Unlocks direct playback and booting from the **stock PS2 Browser**:
   - **Skip Logo: ON (default):** Cleanly skips the scrambled **PlayStation 2** boot logo screen on burned discs.
   - **Skip Logo: OFF (Stock):** Runs `rom0:PS2LOGO` normally for full Deckard `XPARAM` game compatibility (the boot logo on burned PS2 discs appears scrambled, which is purely cosmetic — games still load normally).
   - **Clean Logo (Experimental):** Runs `rom0:PS2LOGO` normally (full Deckard `XPARAM` compatibility) and restores the clean **PlayStation 2** boot logo on burned discs (`6.06` / `6.10` / `6.12`). **DVD Player (DVD-Video) does not work in this mode** — switch to **Skip Logo: ON** or **OFF** if you need DVD-Video playback or hit any issues.
-  - On non-Deckard models — **MechaCon 5.00–5.12 (`SCPH-5000x`, BIOS 1.70 / 1.90)** and **MechaCon 6.00–6.04 (`SCPH-7000x`, BIOS 2.00E)** — there is a real R3000A IOP (no Deckard), so **Skip Logo** is always active and does not affect Deckard patches.
+  - On **MechaCon 6.00 (`SCPH-7000x`, BIOS 2.00E)**, **Square (□)** toggles between **Skip Logo: ON** (384 B NVM, standalone, no MC required) and **MC0 Boot** (384 B NVM + `mc0:/FU3.ELF` for Clean All-Region PS2LOGO and `mc0:/BOOT/BOOT.ELF` auto-boot).
+  - On other non-Deckard models (**MechaCon 5.00–5.12** and **6.02–6.04**), there is a real R3000A IOP (no Deckard), so **Skip Logo** is always active and does not affect Deckard patches.
 - **DVD-Video on MechaCon 6.02 (`SCPH-7000x`):** Because all 4 of MechaCon 6.02's hardware ROM patch slots (`180 / 184 B` container body) are occupied by the S41 sender, Open-Lid DVD handler, and CD classifier, DVD-Video playback uses **Open-Lid Boot**: power on from **COLD** with the disc lid open (stock boot), then insert the DVD-Video disc and close the lid. Booting with the lid closed unlocks PS2 DVD-R, PS2 CD, and PS1 CD as normal.
 - **Cross-region PS1 on `SCPH-5000x` (`5.00`–`5.12`) & `SCPH-7000x` (`6.00`–`6.04`):** These models use a real R3000A IOP in hardware PS1 mode, whose PS1 BIOS checks the disc's LBA 4 license string against the console region. Same-region burned PS1 discs boot directly from the stock browser; out-of-region PS1 discs require either LBA 4 region-patching before burning or launching via a PS1 loader such as DKWDRV.
 - **Hardware modchips (Modbo / Matrix Infinity, etc.):** Force Unlock V3 is incompatible with installed hardware modchips. Even when "disabled" in software (e.g., holding START on boot), a modchip still intercepts the early BIOS/CDVD boot sequence and prevents the `OSDSYS` patch from triggering (resulting in a red screen). The modchip must be physically removed or disconnected for Force Unlock V3 to work.
@@ -82,6 +90,10 @@ bin2c iop/irx/fu3proxy.irx src/fu3proxy_irx.c fu3proxy_irx
 # Build ForceUnlockV3.elf
 make -C src
 ```
+
+## Credits
+- **[MechaPwn](https://github.com/MechaResearch/MechaPwn)** — MechaCon NVM research and Retail-DEX region tables.
+- **[OSDMenu](https://github.com/pcm720/OSDMenu)** — `PS2LOGO` unscrambling technique used for Clean All-Region PS2LOGO.
 
 ## Disclaimer
 Modifying MechaCon NVM carries inherent risk. Always keep a safe copy of your `nvm_backup_<ver>_<serial>.bin` off the console before proceeding. Use at your own risk.

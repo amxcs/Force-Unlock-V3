@@ -14,14 +14,25 @@
 #include "blobs_500.h"
 #include "blobs_skiplogo.h"
 #include "blobs_cleanlogo.h"
+#include "blobs_600_mc0boot.h"
 
 #include <errno.h>
 #include <fcntl.h>
 #include <kernel.h>
+#include <libmc.h>
 #include <sifrpc.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
+
+/* PS2 libmc / FIO open flags (distinct from newlib <fcntl.h> O_RDONLY=0, O_WRONLY=1!) */
+#define MC_O_RDONLY 0x0001
+#define MC_O_WRONLY 0x0002
+#define MC_O_CREAT  0x0200
+#define MC_O_TRUNC  0x0400
+
+extern unsigned char fu3_elf_blob[];
+extern unsigned int size_fu3_elf_blob;
 
 #define TICKS_MS 147456u
 
@@ -30,6 +41,8 @@ static unsigned char g_rpcbuf[sizeof(fu3_rpc_t)] __attribute__((aligned(64)));
 static fu3_rpc_t g_reply;
 static char g_usb_root[16];
 static unsigned char g_nvm_before[1024];
+static unsigned char g_nvm_orig_backup[1024];
+static int g_has_orig_backup;
 
 static unsigned g_elapsed, g_rem, g_last_tick;
 
@@ -374,9 +387,10 @@ void mecha_refresh_status(mecha_status_t *st) {
             } else if (st->ver_hi == 6 && (st->ver_lo & 0xFEu) == 6u &&
                        memcmp(g_reply.out + 1, "\x05\x04\x27\x09\x17", 5) == 0) {
                 st->supported = 3;  /* MechaCon 6.06 (SCPH-7500x) */
-            } else if (st->ver_hi == 6 && (st->ver_lo & 0xFEu) == 0u &&
+            } else if (((st->ver_hi == 6 && (st->ver_lo & 0xFEu) == 0u) ||
+                        (st->ver_hi == 0 && st->ver_lo == 0)) &&
                        memcmp(g_reply.out + 1, "\x04\x06\x21\x09\x53", 5) == 0) {
-                /* reported as 06.00 or 06.01, hence the 0xFE mask */
+                /* reported as 06.00 or 06.01 (or 00.00 on EEP_CS recovery boot) */
                 st->supported = 4;  /* MechaCon 6.00/6.01 (SCPH-7000x, BIOS 2.00E) */
             } else if (st->ver_hi == 6 && (st->ver_lo & 0xFEu) == 2u &&
                        memcmp(g_reply.out + 1, "\x04\x07\x20\x09\x04", 5) == 0) {
@@ -504,7 +518,10 @@ void mecha_refresh_status(mecha_status_t *st) {
              memcmp(blk328, install_latch328, 16) == 0) ||
             (want_cl != NULL &&
              memcmp(blk400, want_cl, 16) == 0 &&
-             memcmp(blk328, install_l0l1_cleanlogo, 16) == 0)) {
+             memcmp(blk328, install_l0l1_cleanlogo, 16) == 0) ||
+            (st->supported == 4 &&
+             memcmp(blk400, install_container_600_mc0boot, 16) == 0 &&
+             memcmp(blk328, install_latch328, 16) == 0)) {
             st->state = MC_STATE_INSTALLED_288;
         } else if (memcmp(blk400, want_u, 16) == 0) {
             st->state = MC_STATE_UNLOCKED;
@@ -520,10 +537,11 @@ void mecha_refresh_status(mecha_status_t *st) {
 
 static int ensure_backup_saved(const mecha_status_t *st, mecha_progress_cb cb,
                                char *saved_name, unsigned sz) {
-    static unsigned char check[1024], existing[1024];
-    char orig_name[64], cand[64];
-    unsigned ser, n;
+    static unsigned char check[1024];
+    char orig_name[64];
+    unsigned ser;
 
+    g_has_orig_backup = 0;
     if (!read_image(g_nvm_before, cb, 5, 25, "Reading full NVM (pass 1/2)..."))
         return 0;
     if (!read_image(check, cb, 25, 45, "Verifying NVM stability (pass 2/2)..."))
@@ -531,40 +549,107 @@ static int ensure_backup_saved(const mecha_status_t *st, mecha_progress_cb cb,
     if (memcmp(g_nvm_before, check, 1024) != 0)
         return 0;
 
-    if (cb) cb(50, "Writing verified 1024-byte backup to USB...");
-
     ser = nvm_serial_from_img(g_nvm_before);
     format_backup_name(st->supported, ser, orig_name, sizeof(orig_name));
 
-    /* Never overwrite the console's primary backup once created! */
-    if (!load_backup_file(st->usb_root, orig_name, existing)) {
-        if (!write_backup_file(st->usb_root, orig_name, g_nvm_before))
-            return 0;
-        snprintf(saved_name, sz, "%s", orig_name);
-        return 1;
-    }
-    if (memcmp(existing, g_nvm_before, 1024) == 0) {
+    /* Only ever save the console's FIRST original backup (never create _00, _01, ... copies!) */
+    if (load_backup_file(st->usb_root, orig_name, g_nvm_orig_backup)) {
+        g_has_orig_backup = 1;
+        if (cb) cb(50, "Original NVM backup verified on USB.");
         snprintf(saved_name, sz, "%s", orig_name);
         return 1;
     }
 
-    /* Also save an indexed backup if current NVM differs from existing ones */
-    for (n = 0; n < 100u; n++) {
-        snprintf(cand, sizeof(cand), "nvm_backup_%s_%07u_%02u.bin",
-                 mc_ver_tag(st->supported), ser, n);
-        if (load_backup_file(st->usb_root, cand, existing)) {
-            if (memcmp(existing, g_nvm_before, 1024) == 0) {
-                snprintf(saved_name, sz, "%s", cand);
-                return 1;
-            }
-            continue;
-        }
-        if (!write_backup_file(st->usb_root, cand, g_nvm_before))
-            return 0;
-        snprintf(saved_name, sz, "%s", cand);
-        return 1;
+    if (cb) cb(50, "Writing verified 1024-byte backup to USB...");
+    if (!write_backup_file(st->usb_root, orig_name, g_nvm_before))
+        return 0;
+    memcpy(g_nvm_orig_backup, g_nvm_before, 1024);
+    g_has_orig_backup = 1;
+    snprintf(saved_name, sz, "%s", orig_name);
+    return 1;
+}
+
+static unsigned char g_mc_chunk[16384] __attribute__((aligned(64)));
+
+static int install_fu3_elf_to_mc0(mecha_progress_cb cb, int *err_step, int *err_code) {
+    int fd = -1, ret = -1;
+    int mc_type = 0, mc_free = 0, mc_fmt = 0;
+    unsigned off = 0;
+
+    if (err_step) *err_step = 0;
+    if (err_code) *err_code = 0;
+
+    if (cb) cb(97, "Copying FU3.ELF to mc0:/FU3.ELF...");
+    ret = mcInit(MC_TYPE_MC);
+    if (ret < 0) ret = mcInit(MC_TYPE_XMC);
+    if (ret < 0) {
+        if (err_step) *err_step = 1;
+        if (err_code) *err_code = ret;
+        return 0;
     }
-    return 0;
+
+    /* Probe Slot 1 card so mcman initializes/refreshes card state */
+    mcGetInfo(0, 0, &mc_type, &mc_free, &mc_fmt);
+    mcSync(0, NULL, &ret);
+
+    if (mcOpen(0, 0, "/FU3.ELF", MC_O_WRONLY | MC_O_CREAT | MC_O_TRUNC) < 0) {
+        if (err_step) *err_step = 2;
+        if (err_code) *err_code = -1;
+        return 0;
+    }
+    mcSync(0, NULL, &fd);
+    if (fd < 0) {
+        if (err_step) *err_step = 3;
+        if (err_code) *err_code = fd;
+        return 0;
+    }
+
+    while (off < size_fu3_elf_blob) {
+        unsigned chunk = size_fu3_elf_blob - off;
+        if (chunk > sizeof(g_mc_chunk)) chunk = sizeof(g_mc_chunk);
+        memcpy(g_mc_chunk, fu3_elf_blob + off, chunk);
+        if (mcWrite(fd, g_mc_chunk, (int)chunk) < 0) {
+            mcClose(fd);
+            mcSync(0, NULL, &ret);
+            if (err_step) *err_step = 4;
+            if (err_code) *err_code = -1;
+            return 0;
+        }
+        mcSync(0, NULL, &ret);
+        if (ret != (int)chunk) {
+            mcClose(fd);
+            mcSync(0, NULL, &fd);
+            if (err_step) *err_step = 5;
+            if (err_code) *err_code = ret;
+            return 0;
+        }
+        off += chunk;
+    }
+    mcClose(fd);
+    mcSync(0, NULL, &ret);
+
+    if (cb) cb(99, "Verifying mc0:/FU3.ELF...");
+    if (mcOpen(0, 0, "/FU3.ELF", MC_O_RDONLY) < 0) {
+        if (err_step) *err_step = 6;
+        if (err_code) *err_code = -1;
+        return 0;
+    }
+    mcSync(0, NULL, &fd);
+    if (fd < 0) {
+        if (err_step) *err_step = 7;
+        if (err_code) *err_code = fd;
+        return 0;
+    }
+    mcSeek(fd, 0, SEEK_END);
+    mcSync(0, NULL, &ret);
+    mcClose(fd);
+    mcSync(0, NULL, &fd);
+    if (ret != (int)size_fu3_elf_blob) {
+        if (err_step) *err_step = 8;
+        if (err_code) *err_code = ret;
+        return 0;
+    }
+    return 1;
 }
 
 static int write_region(unsigned first, unsigned words, const unsigned char *img, unsigned off,
@@ -718,6 +803,17 @@ int mecha_step1_backup_unlock(const mecha_status_t *st, mecha_progress_cb cb,
             snprintf(l2, l2_sz, "Stopped safely before any NVM write.");
             return 0;
         }
+        /* MC0 Boot (FU3.ELF) uses OpenConfig(write,2) + WriteConfig(1 blk) for ram_call(0x02003C00),
+         * leaving that 16-B packet in MechaCon RAM block 0 (NVM 344..351 itself is untouched!).
+         * When NVM holds MC0 Boot window (360..399) and RAM block 0 is that exact ram_call packet,
+         * normalize block 0 back to the true ReadNVM block 0 (g_nvm_before + 2*344). */
+        if (k == 0u &&
+            cfg[0] == 0x01u && (cfg[1] == 0x3Cu || cfg[1] == 0x3Bu) &&
+            cfg[2] == 0x00u && cfg[3] == 0x02u &&
+            cfg[4] == 0x00u && cfg[5] == 0x00u && cfg[6] == 0x00u && cfg[7] == 0x00u &&
+            memcmp(g_nvm_before + 2u * 360u, install_window_600_mc0boot, 80u) == 0) {
+            memcpy(cfg, g_nvm_before + 2u * 344u, 16u);
+        }
         /* Clean Logo sender_entry patches B5+4 (block 5, byte 4) from 0x00 -> 0x40 in MechaCon RAM
          * during OSDCNF boot; normalize that single byte back to 0x00 when NVM holds Clean Logo B5. */
         if (k == 5u && cfg[5u * 16u + 4u] == 0x40u &&
@@ -800,10 +896,14 @@ int mecha_step2_install(const mecha_status_t *st, logo_mode_t logo_mode, int reg
                         char *l1, unsigned l1_sz, char *l2, unsigned l2_sz) {
     const unsigned char *cl_blob = (logo_mode == LOGO_MODE_CLEAN) ? mc_cleanlogo_container_blob(st->supported) : NULL;
     int clean_logo = (cl_blob != NULL);
+    int mc0_boot = (logo_mode == LOGO_MODE_MC0_BOOT && st->supported == 4);
     int skip_logo = (logo_mode == LOGO_MODE_SKIP);
-    const unsigned char *cblob = clean_logo ? cl_blob : mc_container_blob(st->supported);
+    const unsigned char *cblob = mc0_boot ? install_container_600_mc0boot :
+                                 (clean_logo ? cl_blob : mc_container_blob(st->supported));
     const unsigned char *lblob = clean_logo ? install_l0l1_cleanlogo : install_latch328;
-    const unsigned char *wblob = clean_logo ? install_window_cleanlogo : mc_window_blob(st, skip_logo);
+    const unsigned char *wblob = mc0_boot ? install_window_600_mc0boot :
+                                 (clean_logo ? install_window_cleanlogo : mc_window_blob(st, skip_logo));
+    const unsigned char *b10blob = clean_logo ? install_b10b13_cleanlogo : NULL;
     int is_slim = (st->ver_hi == 6);
     const mc_region_info_t *reg;
     const unsigned char *ct_dex;
@@ -837,7 +937,8 @@ int mecha_step2_install(const mecha_status_t *st, logo_mode_t logo_mode, int reg
         return 0;
     }
     if (!write_region(INSTALL_LATCH328_FIRST, INSTALL_LATCH328_WORDS, lblob, 0,
-                      cb, 66, 71, clean_logo ? "Writing Clean Logo L0..L1 (328..343)..." : "Writing 32-B ReadKey latch (328..343)...")) {
+                      cb, 66, 71, clean_logo ? "Writing Clean Logo L0..L1 (328..343)..." :
+                                               "Writing 32-B ReadKey latch (328..343)...")) {
         restore_audit();
         snprintf(l1, l1_sz, "Write failed on 328..343 (rolled back).");
         snprintf(l2, l2_sz, "Retry after COLD power cycle.");
@@ -857,23 +958,25 @@ int mecha_step2_install(const mecha_status_t *st, logo_mode_t logo_mode, int reg
         snprintf(l2, l2_sz, "Retry after COLD power cycle.");
         return 0;
     }
-    static const unsigned char zero64[64] = {0};
-    int clear_b10b13 = (!clean_logo &&
-        memcmp(g_nvm_before + 2u * 280u, install_b10b13_cleanlogo, 64u) == 0);
+    /* For any 384-B mode (MC0 Boot / Skip Logo / Stock Logo):
+     * if NVM 280..311 (DVD-Video config) was previously overwritten by a 448-B Experimental build,
+     * automatically restore the original 280..311 words from the console's primary USB backup! */
+    int restore_dvd_280 = (b10blob == NULL && g_has_orig_backup &&
+        memcmp(g_nvm_before + 2u * 280u, g_nvm_orig_backup + 2u * 280u, 64u) != 0);
 
-    if (clean_logo) {
-        if (!write_region(280u, 32u, install_b10b13_cleanlogo, 0,
+    if (b10blob != NULL) {
+        if (!write_region(280u, 32u, b10blob, 0,
                           cb, 82, 87, "Writing Clean Logo B10..B13 (280..311)...")) {
             restore_audit();
             snprintf(l1, l1_sz, "Write failed on 280..311 (rolled back).");
             snprintf(l2, l2_sz, "Retry after COLD power cycle.");
             return 0;
         }
-    } else if (clear_b10b13) {
-        if (!write_region(280u, 32u, zero64, 0,
-                          cb, 82, 87, "Clearing Clean Logo B10..B13 (280..311)...")) {
+    } else if (restore_dvd_280) {
+        if (!write_region(280u, 32u, g_nvm_orig_backup + 2u * 280u, 0,
+                          cb, 82, 87, "Restoring original DVD-Video config (280..311)...")) {
             restore_audit();
-            snprintf(l1, l1_sz, "Write failed clearing 280..311 (rolled back).");
+            snprintf(l1, l1_sz, "Write failed restoring DVD config 280..311 (rolled back).");
             snprintf(l2, l2_sz, "Retry after COLD power cycle.");
             return 0;
         }
@@ -909,8 +1012,8 @@ int mecha_step2_install(const mecha_status_t *st, logo_mode_t logo_mode, int reg
         !verify_region(INSTALL_LATCH328_FIRST, INSTALL_LATCH328_WORDS, lblob, 0) ||
         !verify_region(INSTALL_WINDOW_A1_FIRST, INSTALL_WINDOW_A1_WORDS, wblob, 0) ||
         !verify_region(INSTALL_WINDOW_B_FIRST, INSTALL_WINDOW_B_WORDS, wblob, 40u) ||
-        (clean_logo && !verify_region(280u, 32u, install_b10b13_cleanlogo, 0)) ||
-        (clear_b10b13 && !verify_region(280u, 32u, zero64, 0)) ||
+        (b10blob != NULL && !verify_region(280u, 32u, b10blob, 0)) ||
+        (restore_dvd_280 && !verify_region(280u, 32u, g_nvm_orig_backup + 2u * 280u, 0)) ||
         (is_slim && !verify_region(320u, 8u, reg->video_cfg, 0)) ||
         (is_slim && !verify_region(192u, 6u, reg->params, 0)) ||
         !verify_region(227u, 5u, g_region_keyseed, 0) ||
@@ -921,10 +1024,26 @@ int mecha_step2_install(const mecha_status_t *st, logo_mode_t logo_mode, int reg
         return 0;
     }
 
+    if (mc0_boot) {
+        int mc_step = 0, mc_err = 0;
+        int mc_ok = install_fu3_elf_to_mc0(cb, &mc_step, &mc_err);
+        if (cb) cb(100, mc_ok ? "MC0 Boot NVM + mc0:/FU3.ELF Installed!"
+                              : "MC0 Boot NVM Installed (no MC0 found)!");
+        if (mc_ok) {
+            snprintf(l1, l1_sz, "Retail-DEX (%s) + MC0 Boot + mc0:/FU3.ELF OK!", reg->name);
+            snprintf(l2, l2_sz, "UNPLUG AC POWER (COLD reboot) to activate!");
+        } else {
+            snprintf(l1, l1_sz, "NVM (%s) OK, mc0:/FU3.ELF err s=%d r=%d.", reg->name, mc_step, mc_err);
+            snprintf(l2, l2_sz, "Insert MC in Slot 1 & re-run Step 2, or copy FU3.ELF manually.");
+        }
+        return 1;
+    }
+
     if (cb) cb(100, "Force Unlock V3 + Retail-DEX Installed!");
     snprintf(l1, l1_sz, "Retail-DEX (%s) + %s verified.",
              reg->name,
-             clean_logo ? "Clean PS2LOGO (448 B)" : (skip_logo ? "Skip Logo ON (384 B)" : "Skip Logo OFF (384 B)"));
+             clean_logo ? "Clean PS2LOGO (448 B)" :
+             (skip_logo ? "Skip Logo ON (384 B)" : "Skip Logo OFF (384 B)"));
     snprintf(l2, l2_sz, "UNPLUG AC POWER (COLD reboot) to activate Force Unlock V3!");
     return 1;
 }

@@ -11,10 +11,10 @@
 #include "pad.h"
 #include "ui.h"
 
-extern unsigned char sio2man_irx[], padman_irx[], iomanX_irx[], fileXio_irx[],
-                     usbd_irx[], usbhdfsd_irx[], fu3proxy_irx[];
-extern unsigned int size_sio2man_irx, size_padman_irx, size_iomanX_irx, size_fileXio_irx,
-                    size_usbd_irx, size_usbhdfsd_irx, size_fu3proxy_irx;
+extern unsigned char sio2man_irx[], padman_irx[], mcman_irx[], mcserv_irx[],
+                     iomanX_irx[], fileXio_irx[], usbd_irx[], usbhdfsd_irx[], fu3proxy_irx[];
+extern unsigned int size_sio2man_irx, size_padman_irx, size_mcman_irx, size_mcserv_irx,
+                    size_iomanX_irx, size_fileXio_irx, size_usbd_irx, size_usbhdfsd_irx, size_fu3proxy_irx;
 
 static int load_irx(void *data, unsigned int size) {
     int ret = 0;
@@ -37,6 +37,8 @@ int main(void) {
 
     load_irx(sio2man_irx, size_sio2man_irx);
     load_irx(padman_irx, size_padman_irx);
+    load_irx(mcman_irx, size_mcman_irx);
+    load_irx(mcserv_irx, size_mcserv_irx);
     load_irx(iomanX_irx, size_iomanX_irx);
     load_irx(fileXio_irx, size_fileXio_irx);
     load_irx(usbd_irx, size_usbd_irx);

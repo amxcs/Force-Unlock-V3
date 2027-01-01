@@ -11,7 +11,8 @@ typedef enum {
 typedef enum {
     LOGO_MODE_SKIP = 0,     /* Skip Logo: ON (direct LoadExecPS2) */
     LOGO_MODE_STOCK = 1,    /* Skip Logo: OFF (stock PS2LOGO, scrambled on burned discs) */
-    LOGO_MODE_CLEAN = 2     /* Skip Logo: OFF Clean (Experimental) — 6.06/6.10/6.12 IOP unscramble */
+    LOGO_MODE_CLEAN = 2,    /* Skip Logo: OFF Clean (Experimental) — 6.06/6.10/6.12 IOP unscramble */
+    LOGO_MODE_MC0_BOOT = 3  /* MC0 Boot: mc0:FU3.ELF (Experimental) — 6.00 (BIOS 2.00E) */
 } logo_mode_t;
 
 #define MC_REGION_COUNT 9

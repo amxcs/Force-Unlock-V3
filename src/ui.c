@@ -387,12 +387,14 @@ static void draw_shell_frame(void) {
 static const char *logo_mode_footer_label(void) {
     if (g_logo_mode == LOGO_MODE_SKIP) return "Skip Logo: ON";
     if (g_logo_mode == LOGO_MODE_STOCK) return "Skip Logo: OFF";
+    if (g_logo_mode == LOGO_MODE_MC0_BOOT) return "MC0 Boot: FU3.ELF (Exp)";
     return "Skip Logo: OFF Clean (Exp)";
 }
 
 static const char *logo_mode_badge_label(void) {
     if (g_logo_mode == LOGO_MODE_SKIP) return "Skip Logo: ON";
     if (g_logo_mode == LOGO_MODE_STOCK) return "Skip Logo: OFF";
+    if (g_logo_mode == LOGO_MODE_MC0_BOOT) return "MC0 Boot: FU3.ELF (Exp)";
     return "Clean Logo (Exp)";
 }
 
@@ -400,7 +402,7 @@ static void draw_footer_menu(void) {
     int fy = 404;
     const char *logo_lbl = logo_mode_footer_label();
     uint32_t logo_col = (g_logo_mode == LOGO_MODE_SKIP) ? COL_PURP_FG :
-                        (g_logo_mode == LOGO_MODE_CLEAN) ? COL_OK_FG : COL_TEXT;
+                        (g_logo_mode == LOGO_MODE_CLEAN || g_logo_mode == LOGO_MODE_MC0_BOOT) ? COL_OK_FG : COL_TEXT;
     char reg_lbl[32];
 
     draw_btn_icon(32, fy, 'X');
@@ -503,15 +505,22 @@ static void draw_confirm_modal(void) {
         snprintf(l2, sizeof(l2), "Saves 1024-B %s & unlocks WriteNVM.", g_st.default_backup_name);
         snprintf(l3, sizeof(l3), "After completion: UNPLUG AC POWER (COLD), then run Step 2.");
     } else if (g_pending_act == ACT_INSTALL) {
+        int is_mc0 = (g_logo_mode == LOGO_MODE_MC0_BOOT && g_st.supported == 4);
         int is_clean = (g_logo_mode == LOGO_MODE_CLEAN && g_st.supported >= 1 && g_st.supported <= 3);
         const char *lmode = is_clean ? "OFF Clean (Experimental)" :
                             (g_logo_mode == LOGO_MODE_SKIP ? "ON" : "OFF (Stock)");
         draw_text(g_face_disp, 16, 102, 144, COL_TEXT, "STEP 2: INSTALL FORCE UNLOCK V3");
-        snprintf(l1, sizeof(l1), "Retail-DEX (%s)  |  Skip Logo: %s",
-                 mecha_region_name(g_region), lmode);
-        snprintf(l2, sizeof(l2), is_clean ?
-                 "Writes DEX/region + 448 B Clean Logo NVM." :
-                 "Writes DEX/region + 384 B Force Unlock NVM.");
+        if (is_mc0) {
+            snprintf(l1, sizeof(l1), "Retail-DEX (%s)  |  MC0 Boot: mc0:FU3.ELF (Exp)",
+                     mecha_region_name(g_region));
+            snprintf(l2, sizeof(l2), "Writes DEX/region + 384 B MC0 Boot NVM (DVD-Video OK).");
+        } else {
+            snprintf(l1, sizeof(l1), "Retail-DEX (%s)  |  Skip Logo: %s",
+                     mecha_region_name(g_region), lmode);
+            snprintf(l2, sizeof(l2), is_clean ?
+                     "Writes DEX/region + 448 B Clean Logo NVM." :
+                     "Writes DEX/region + 384 B Force Unlock NVM.");
+        }
         if (g_st.state != MC_STATE_UNLOCKED)
             snprintf(l3, sizeof(l3), "Requires Step 1 (Unlock) + COLD power cycle first!");
     } else {
@@ -710,8 +719,14 @@ void ui_run(void) {
                 if (g_st.state == MC_STATE_UNLOCKED && g_sel == 0) g_sel = 1;
                 redraw_now();
             } else if (btn & PAD_SQUARE) {
-                int max_modes = (g_st.supported >= 1 && g_st.supported <= 3) ? 3 : 2;
-                g_logo_mode = (logo_mode_t)(((int)g_logo_mode + 1) % max_modes);
+                if (g_st.supported == 4) {
+                    if (g_logo_mode == LOGO_MODE_SKIP)       g_logo_mode = LOGO_MODE_STOCK;
+                    else if (g_logo_mode == LOGO_MODE_STOCK) g_logo_mode = LOGO_MODE_MC0_BOOT;
+                    else                                     g_logo_mode = LOGO_MODE_SKIP;
+                } else {
+                    int max_modes = (g_st.supported >= 1 && g_st.supported <= 3) ? 3 : 2;
+                    g_logo_mode = (logo_mode_t)(((int)g_logo_mode + 1) % max_modes);
+                }
                 redraw_now();
             } else if (btn & PAD_TRIANGLE) {
                 g_region = (g_region + 1) % MC_REGION_COUNT;
